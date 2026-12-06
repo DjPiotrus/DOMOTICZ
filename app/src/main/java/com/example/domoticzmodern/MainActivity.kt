@@ -14,15 +14,17 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,12 +34,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +53,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -77,6 +81,33 @@ val NeonCyan = Color(0xFF38BDF8)
 val NeonAmber = Color(0xFFF59E0B)
 val NeonMagenta = Color(0xFFEC4899)
 val NeonEmerald = Color(0xFF10B981)
+val NeonRed = Color(0xFFEF4444)
+val NeonViolet = Color(0xFF8B5CF6)
+
+val TileColorOptions = listOf(
+    "AUTO" to Color.Unspecified,
+    "CYAN" to NeonCyan,
+    "EMERALD" to NeonEmerald,
+    "AMBER" to NeonAmber,
+    "MAGENTA" to NeonMagenta,
+    "RED" to NeonRed,
+    "VIOLET" to NeonViolet
+)
+
+fun resolveCustomColor(key: String?, fallback: Color): Color {
+    if (key == null || key == "AUTO") return fallback
+    return TileColorOptions.firstOrNull { it.first == key }?.second ?: fallback
+}
+
+// ============================================================================
+// MODEL KONFIGURACJI KAFELKA (TRYB EDYCJI)
+// ============================================================================
+data class TileConfig(
+    val orderIndex: Int = 9999,
+    val spanWide: Boolean = false,
+    val colorKey: String = "AUTO",
+    val hidden: Boolean = false
+)
 
 // ============================================================================
 // API DOMOTICZ (Retrofit + Basic Auth + Bezpieczne mapowanie JSON)
@@ -179,17 +210,20 @@ object DomoticzClient {
 }
 
 // ============================================================================
-// ZAPIS USTAWIEŃ (DataStore)
+// ZAPIS USTAWIEŃ I UKŁADU KAFELKÓW (DataStore)
 // ============================================================================
 val Context.dataStore by preferencesDataStore(name = "domoticz_wallpanel")
 
 class PreferencesManager(private val context: Context) {
+    private val gson = Gson()
+
     companion object {
         val SERVER_URL = stringPreferencesKey("server_url")
         val USERNAME = stringPreferencesKey("username")
         val PASSWORD = stringPreferencesKey("password")
         val CAMERA_SENSITIVITY = intPreferencesKey("camera_sensitivity")
         val AUTO_LOGIN = booleanPreferencesKey("auto_login")
+        val TILE_CONFIGS_JSON = stringPreferencesKey("tile_configs_json")
     }
 
     val serverUrl: Flow<String> = context.dataStore.data.map { it[SERVER_URL] ?: "http://192.168.1.100:8080" }
@@ -197,6 +231,18 @@ class PreferencesManager(private val context: Context) {
     val password: Flow<String> = context.dataStore.data.map { it[PASSWORD] ?: "" }
     val cameraSensitivity: Flow<Int> = context.dataStore.data.map { it[CAMERA_SENSITIVITY] ?: 75 }
     val autoLogin: Flow<Boolean> = context.dataStore.data.map { it[AUTO_LOGIN] ?: false }
+
+    val tileConfigs: Flow<Map<String, TileConfig>> = context.dataStore.data.map { prefs ->
+        val json = prefs[TILE_CONFIGS_JSON]
+        if (json.isNullOrBlank()) {
+            emptyMap()
+        } else {
+            runCatching {
+                val type = object : TypeToken<Map<String, TileConfig>>() {}.type
+                gson.fromJson<Map<String, TileConfig>>(json, type) ?: emptyMap()
+            }.getOrDefault(emptyMap())
+        }
+    }
 
     suspend fun saveCredentials(url: String, user: String, pass: String, sensitivity: Int) {
         context.dataStore.edit {
@@ -210,6 +256,11 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun setAutoLogin(enabled: Boolean) {
         context.dataStore.edit { it[AUTO_LOGIN] = enabled }
+    }
+
+    suspend fun saveTileConfigs(configs: Map<String, TileConfig>) {
+        val json = gson.toJson(configs)
+        context.dataStore.edit { it[TILE_CONFIGS_JSON] = json }
     }
 }
 
@@ -388,6 +439,7 @@ fun DomoticzWallpanelApp() {
     val savedUser by prefs.username.collectAsState(initial = "")
     val savedPass by prefs.password.collectAsState(initial = "")
     val savedSensitivity by prefs.cameraSensitivity.collectAsState(initial = 75)
+    val savedTileConfigs by prefs.tileConfigs.collectAsState(initial = emptyMap())
 
     var activeSensitivity by remember(savedSensitivity) { mutableIntStateOf(savedSensitivity) }
     var isLoggedIn by remember { mutableStateOf(false) }
@@ -416,7 +468,6 @@ fun DomoticzWallpanelApp() {
         }
     }
 
-    // Automatyczne logowanie przy starcie aplikacji, jeśli dane zostały wcześniej zapisane
     LaunchedEffect(Unit) {
         val shouldAutoLogin = prefs.autoLogin.first()
         if (shouldAutoLogin) {
@@ -432,7 +483,6 @@ fun DomoticzWallpanelApp() {
         }
     }
 
-    // Cykliczne odświeżanie stanów urządzeń co 5 sekund w tle
     LaunchedEffect(isLoggedIn) {
         while (isLoggedIn) {
             delay(5000)
@@ -478,7 +528,11 @@ fun DomoticzWallpanelApp() {
         DynamicWallpanelScreen(
             devices = devices,
             plans = plans,
+            tileConfigs = savedTileConfigs,
             sensitivity = activeSensitivity,
+            onSaveTileConfigs = { updatedConfigs ->
+                scope.launch { prefs.saveTileConfigs(updatedConfigs) }
+            },
             onLogout = {
                 scope.launch {
                     prefs.setAutoLogin(false)
@@ -661,13 +715,15 @@ fun WallpanelLoginScreen(
 }
 
 // ============================================================================
-// DYNAMICZNY DASHBOARD WALLPANEL (AUTOMATYCZNE WYKRYWANIE ZASOBÓW)
+// DYNAMICZNY DASHBOARD WALLPANEL Z WBUDOWANYM TRYBEM EDYCJI
 // ============================================================================
 @Composable
 fun DynamicWallpanelScreen(
     devices: List<DomoticzDevice>,
     plans: List<DomoticzPlan>,
+    tileConfigs: Map<String, TileConfig>,
     sensitivity: Int,
+    onSaveTileConfigs: (Map<String, TileConfig>) -> Unit,
     onLogout: () -> Unit,
     onRefresh: () -> Unit,
     onToggleSwitch: (DomoticzDevice) -> Unit,
@@ -677,6 +733,7 @@ fun DynamicWallpanelScreen(
     var selectedCategory by remember { mutableStateOf("Ulubione") }
     var motionStatus by remember { mutableStateOf(MotionStatus.STANDBY) }
     var editingDevice by remember { mutableStateOf<DomoticzDevice?>(null) }
+    var isEditMode by remember { mutableStateOf(false) }
 
     CameraMotionDetector(
         sensitivityPercent = sensitivity,
@@ -693,8 +750,8 @@ fun DynamicWallpanelScreen(
         base
     }
 
-    val filteredDevices = remember(devices, plans, selectedCategory) {
-        when (selectedCategory) {
+    val filteredDevices = remember(devices, plans, selectedCategory, tileConfigs, isEditMode) {
+        val rawList = when (selectedCategory) {
             "Ulubione" -> devices.filter { it.Favorite == 1 }.ifEmpty { devices }
             "Wszystkie" -> devices
             "Światła" -> devices.filter { it.Type.contains("Light", true) || it.Type.contains("Switch", true) }
@@ -711,6 +768,52 @@ fun DynamicWallpanelScreen(
                 } else devices
             }
         }
+
+        val visibleList = if (isEditMode) rawList else rawList.filter { tileConfigs[it.idx]?.hidden != true }
+
+        visibleList.sortedWith(
+            compareBy<DomoticzDevice> { tileConfigs[it.idx]?.orderIndex ?: 9999 }
+                .thenBy { it.idx.toIntOrNull() ?: 9999 }
+        )
+    }
+
+    fun moveTile(index: Int, direction: Int) {
+        val targetIndex = index + direction
+        if (targetIndex !in filteredDevices.indices) return
+
+        val mutableOrdered = filteredDevices.toMutableList()
+        val item = mutableOrdered.removeAt(index)
+        mutableOrdered.add(targetIndex, item)
+
+        val updatedMap = tileConfigs.toMutableMap()
+        mutableOrdered.forEachIndexed { idxPos, dev ->
+            val current = updatedMap[dev.idx] ?: TileConfig()
+            updatedMap[dev.idx] = current.copy(orderIndex = idxPos)
+        }
+        onSaveTileConfigs(updatedMap)
+    }
+
+    fun toggleTileWidth(idx: String) {
+        val updatedMap = tileConfigs.toMutableMap()
+        val current = updatedMap[idx] ?: TileConfig()
+        updatedMap[idx] = current.copy(spanWide = !current.spanWide)
+        onSaveTileConfigs(updatedMap)
+    }
+
+    fun cycleTileColor(idx: String) {
+        val updatedMap = tileConfigs.toMutableMap()
+        val current = updatedMap[idx] ?: TileConfig()
+        val currentIdx = TileColorOptions.indexOfFirst { it.first == current.colorKey }.coerceAtLeast(0)
+        val nextKey = TileColorOptions[(currentIdx + 1) % TileColorOptions.size].first
+        updatedMap[idx] = current.copy(colorKey = nextKey)
+        onSaveTileConfigs(updatedMap)
+    }
+
+    fun toggleTileHidden(idx: String) {
+        val updatedMap = tileConfigs.toMutableMap()
+        val current = updatedMap[idx] ?: TileConfig()
+        updatedMap[idx] = current.copy(hidden = !current.hidden)
+        onSaveTileConfigs(updatedMap)
     }
 
     val powerDevice = remember(devices) {
@@ -754,18 +857,51 @@ fun DynamicWallpanelScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isEditMode) NeonAmber.copy(alpha = 0.14f) else Color.Transparent)
+                        .padding(horizontal = if (isEditMode) 12.dp else 0.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "$selectedCategory (${filteredDevices.size})",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Odśwież", tint = NeonCyan)
+                    Column {
+                        Text(
+                            text = if (isEditMode) "Tryb edycji układu • $selectedCategory" else "$selectedCategory (${filteredDevices.size})",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isEditMode) NeonAmber else Color.White
+                        )
+                        if (isEditMode) {
+                            Text(
+                                text = "Zmieniaj kolejność (◀ ▶), rozmiar (1x1/2x1), kolor lub ukrywaj kafelki",
+                                fontSize = 11.sp,
+                                color = Color.White.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (isEditMode) {
+                            TextButton(onClick = { onSaveTileConfigs(emptyMap()) }) {
+                                Text("Resetuj", color = NeonRed, fontSize = 12.sp)
+                            }
+                        }
+                        IconButton(
+                            onClick = { isEditMode = !isEditMode },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (isEditMode) NeonAmber else GlassSurface)
+                        ) {
+                            Icon(
+                                imageVector = if (isEditMode) Icons.Rounded.Check else Icons.Rounded.Edit,
+                                contentDescription = "Edytuj układ",
+                                tint = if (isEditMode) Color.Black else NeonCyan
+                            )
+                        }
+                        IconButton(onClick = onRefresh) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Odśwież", tint = NeonCyan)
+                        }
                     }
                 }
 
@@ -775,10 +911,28 @@ fun DynamicWallpanelScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(filteredDevices, key = { it.idx }) { device ->
+                    itemsIndexed(
+                        items = filteredDevices,
+                        key = { _, dev -> dev.idx },
+                        span = { _, dev ->
+                            val isWide = tileConfigs[dev.idx]?.spanWide == true
+                            GridItemSpan(if (isWide) 2 else 1)
+                        }
+                    ) { index, device ->
+                        val cfg = tileConfigs[device.idx] ?: TileConfig()
                         SmartDeviceTile(
                             device = device,
+                            config = cfg,
+                            isEditMode = isEditMode,
+                            canMoveLeft = index > 0,
+                            canMoveRight = index < filteredDevices.lastIndex,
+                            onMoveLeft = { moveTile(index, -1) },
+                            onMoveRight = { moveTile(index, 1) },
+                            onToggleSize = { toggleTileWidth(device.idx) },
+                            onCycleColor = { cycleTileColor(device.idx) },
+                            onToggleHidden = { toggleTileHidden(device.idx) },
                             onClick = {
+                                if (isEditMode) return@SmartDeviceTile
                                 val isSwitchable = device.Type.contains("Light", true) ||
                                         device.Type.contains("Switch", true) ||
                                         device.Type.contains("Scene", true) ||
@@ -791,6 +945,9 @@ fun DynamicWallpanelScreen(
                                     isThermostat || hasSlider -> editingDevice = device
                                     isSwitchable -> onToggleSwitch(device)
                                 }
+                            },
+                            onLongClick = {
+                                editingDevice = device
                             }
                         )
                     }
@@ -819,16 +976,27 @@ fun DynamicWallpanelScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SmartDeviceTile(
     device: DomoticzDevice,
-    onClick: () -> Unit
+    config: TileConfig,
+    isEditMode: Boolean,
+    canMoveLeft: Boolean,
+    canMoveRight: Boolean,
+    onMoveLeft: () -> Unit,
+    onMoveRight: () -> Unit,
+    onToggleSize: () -> Unit,
+    onCycleColor: () -> Unit,
+    onToggleHidden: () -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val isOn = device.Status?.equals("On", ignoreCase = true) == true ||
             device.Status?.startsWith("Set Level", ignoreCase = true) == true ||
             device.Data.equals("On", ignoreCase = true)
 
-    val (icon, accentColor) = remember(device.Type, device.SubType, device.SwitchType) {
+    val (icon, defaultColor) = remember(device.Type, device.SubType, device.SwitchType) {
         when {
             device.Type.contains("Thermostat", true) -> Icons.Rounded.Thermostat to NeonMagenta
             device.Type.contains("Temp", true) -> Icons.Rounded.DeviceThermostat to NeonAmber
@@ -841,6 +1009,8 @@ fun SmartDeviceTile(
         }
     }
 
+    val accentColor = resolveCustomColor(config.colorKey, defaultColor)
+
     val displayValue = remember(device) {
         when {
             device.Type.contains("Thermostat", true) -> "${device.SetPoint ?: device.Data}°C"
@@ -851,40 +1021,84 @@ fun SmartDeviceTile(
 
     GlassCard(
         modifier = Modifier
-            .height(135.dp)
-            .clickable { onClick() },
-        glowBrush = if (isOn) Brush.verticalGradient(
-            listOf(accentColor.copy(alpha = 0.22f), Color.Transparent)
+            .height(if (isEditMode) 155.dp else 135.dp)
+            .alpha(if (config.hidden && isEditMode) 0.42f else 1f)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
+        glowBrush = if (isOn || config.colorKey != "AUTO") Brush.verticalGradient(
+            listOf(accentColor.copy(alpha = if (isOn) 0.24f else 0.12f), Color.Transparent)
         ) else null,
-        borderColor = if (isOn) accentColor.copy(alpha = 0.5f) else GlassBorder
+        borderColor = when {
+            isEditMode -> NeonAmber.copy(alpha = 0.65f)
+            isOn -> accentColor.copy(alpha = 0.55f)
+            config.colorKey != "AUTO" -> accentColor.copy(alpha = 0.35f)
+            else -> GlassBorder
+        }
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(if (isOn) accentColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f)),
-                    contentAlignment = Alignment.Center
+            if (isEditMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isOn) accentColor else Color.White.copy(alpha = 0.75f)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SmallEditIconBtn(Icons.Rounded.ChevronLeft, enabled = canMoveLeft, onClick = onMoveLeft)
+                        SmallEditIconBtn(Icons.Rounded.ChevronRight, enabled = canMoveRight, onClick = onMoveRight)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable { onToggleSize() }
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (config.spanWide) "2x1" else "1x1",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NeonCyan
+                            )
+                        }
+                        SmallEditIconBtn(Icons.Rounded.Palette, tint = accentColor, onClick = onCycleColor)
+                        SmallEditIconBtn(
+                            icon = if (config.hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            tint = if (config.hidden) NeonRed else Color.White,
+                            onClick = onToggleHidden
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (isOn) accentColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (isOn || config.colorKey != "AUTO") accentColor else Color.White.copy(alpha = 0.75f)
+                        )
+                    }
+                    Text(
+                        text = "#${device.idx}",
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.35f)
                     )
                 }
-                Text(
-                    text = "#${device.idx}",
-                    fontSize = 11.sp,
-                    color = Color.White.copy(alpha = 0.35f)
-                )
             }
 
             Column {
@@ -892,19 +1106,43 @@ fun SmartDeviceTile(
                     text = displayValue,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isOn) accentColor else Color.White,
+                    color = if (isOn || config.colorKey != "AUTO") accentColor else Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = device.Name,
                     fontSize = 13.sp,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = Color.White.copy(alpha = 0.75f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
+    }
+}
+
+@Composable
+fun SmallEditIconBtn(
+    icon: ImageVector,
+    tint: Color = Color.White,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (enabled) 0.12f else 0.03f))
+            .clickable(enabled = enabled) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (enabled) tint else Color.White.copy(alpha = 0.2f),
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
