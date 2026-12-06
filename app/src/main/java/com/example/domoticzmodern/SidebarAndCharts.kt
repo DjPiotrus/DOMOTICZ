@@ -1,6 +1,5 @@
 package com.example.domoticzmodern
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,13 +8,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +41,7 @@ fun TileSparkline(points: List<Float>, lineColor: Color, modifier: Modifier = Mo
 
         points.forEachIndexed { index, point ->
             val x = index * stepX
-            val y = size.height - ((point - minVal) / range) * (size.height * 0.82f) - (size.height * 0.08f)
+            val y = size.height - ((point - minVal) / range) * (size.height * 0.8f) - (size.height * 0.1f)
             if (index == 0) {
                 linePath.moveTo(x, y)
                 fillPath.moveTo(x, size.height)
@@ -56,18 +57,12 @@ fun TileSparkline(points: List<Float>, lineColor: Color, modifier: Modifier = Mo
 
         drawPath(
             path = fillPath,
-            brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.35f), Color.Transparent))
-        )
-        // Poświata 3D pod linią wykresu
-        drawPath(
-            path = linePath,
-            color = lineColor.copy(alpha = 0.4f),
-            style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            brush = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.30f), Color.Transparent))
         )
         drawPath(
             path = linePath,
-            color = Color.White.copy(alpha = 0.95f),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            color = lineColor,
+            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }
@@ -83,116 +78,156 @@ fun LeftSidebar(
     onSelectCategory: (String) -> Unit,
     onLogout: () -> Unit
 ) {
-    var timeText by remember { mutableStateOf("20:13") }
-    var dateText by remember { mutableStateOf("Sobota, 5 Gru") }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "orb3d")
-    val glowAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.55f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "orbGlow"
-    )
+    var timeText by remember { mutableStateOf("18:10") }
+    var dateText by remember { mutableStateOf("6 gru 2026") }
 
     LaunchedEffect(Unit) {
         val timeFormat = SimpleDateFormat("HH:mm", Locale("pl", "PL"))
-        val dateFormat = SimpleDateFormat("EEEE, d MMM", Locale("pl", "PL"))
+        val dateFormat = SimpleDateFormat("d MMM yyyy", Locale("pl", "PL"))
         while (true) {
             val now = Date()
             timeText = timeFormat.format(now)
-            dateText = dateFormat.format(now).replaceFirstChar { it.uppercase() }
+            dateText = dateFormat.format(now)
             delay(10_000)
         }
     }
 
     Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = modifier
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color(0xFF16181D).copy(alpha = 0.85f))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(28.dp))
+            .padding(18.dp),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = timeText,
-                fontSize = 50.sp,
-                fontWeight = FontWeight.Light,
-                color = Color.White,
-                letterSpacing = (-1.5).sp,
-                modifier = Modifier.clickable { onLogout() }
-            )
-            Text(text = dateText, fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f))
-            MotionStatusBadge(status = motionStatus)
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color(0xFF38BDF8).copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Home, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
+                    }
+                    Text("Domoticz", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
 
-        // Przestrzenna sfera 3D z poświatą
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(152.dp)
-                .shadow(18.dp, CircleShape, spotColor = NeonCyan.copy(alpha = 0.6f))
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0xFF1E293B), Color(0xFF0B1120)),
-                        center = Offset(55f, 45f),
-                        radius = 160f
-                    )
-                )
-                .border(1.5.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), NeonCyan.copy(alpha = 0.3f))), CircleShape)
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-                val stroke = 10.dp.toPx()
-                drawArc(
-                    color = Color.Black.copy(alpha = 0.45f),
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = Stroke(width = stroke)
-                )
-                drawArc(
-                    brush = Brush.sweepGradient(listOf(NeonCyan, NeonEmerald, NeonAmber, NeonCyan)),
-                    startAngle = -90f,
-                    sweepAngle = 255f,
-                    useCenter = false,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                Icon(
+                    imageVector = Icons.Rounded.Logout,
+                    contentDescription = "Wyloguj",
+                    tint = Color.White.copy(alpha = 0.45f),
+                    modifier = Modifier.size(18.dp).clickable { onLogout() }
                 )
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(powerLabel, fontSize = 11.sp, color = NeonAmber, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(powerValue, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
-                Text("DOMOTICZ 3D", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = NeonCyan.copy(alpha = glowAlpha + 0.4f))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF21242C).copy(alpha = 0.78f))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
+                    .padding(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NightsStay,
+                            contentDescription = null,
+                            tint = Color(0xFF60A5FA),
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Column {
+                            Text(
+                                text = timeText,
+                                fontSize = 36.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                letterSpacing = (-1).sp
+                            )
+                            Text(
+                                text = dateText,
+                                fontSize = 13.sp,
+                                color = Color.White.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    MotionStatusBadge(status = motionStatus)
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF21242C).copy(alpha = 0.65f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF59E0B).copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
+                }
+                Column {
+                    Text(powerLabel, fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(powerValue, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                }
             }
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 185.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(categories) { category ->
                 val isSelected = category == selectedCategory
-                Box(
-                    contentAlignment = Alignment.Center,
+                val itemIcon = when (category) {
+                    "Ulubione" -> Icons.Rounded.Dashboard
+                    "Wszystkie" -> Icons.Rounded.GridView
+                    "Termostaty" -> Icons.Rounded.Thermostat
+                    "Światła" -> Icons.Rounded.Lightbulb
+                    "Czujniki" -> Icons.Rounded.Sensors
+                    else -> Icons.Rounded.MeetingRoom
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(42.dp)
-                        .shadow(if (isSelected) 10.dp else 4.dp, CircleShape, spotColor = if (isSelected) NeonCyan else Color.Black)
-                        .clip(CircleShape)
-                        .background(
-                            if (isSelected) Brush.horizontalGradient(listOf(NeonCyan.copy(alpha = 0.35f), NeonViolet.copy(alpha = 0.25f)))
-                            else Brush.verticalGradient(listOf(Color(0xFF1E293B), Color(0xFF0F172A)))
-                        )
-                        .border(
-                            1.2.dp,
-                            if (isSelected) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), NeonCyan))
-                            else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.4f))),
-                            CircleShape
-                        )
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isSelected) Color.White.copy(alpha = 0.14f) else Color.Transparent)
                         .clickable { onSelectCategory(category) }
+                        .padding(horizontal = 14.dp, vertical = 11.dp)
                 ) {
+                    Icon(
+                        imageVector = itemIcon,
+                        contentDescription = null,
+                        tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.55f),
+                        modifier = Modifier.size(19.dp)
+                    )
                     Text(
                         text = category,
-                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.7f),
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.65f),
+                        fontSize = 14.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
