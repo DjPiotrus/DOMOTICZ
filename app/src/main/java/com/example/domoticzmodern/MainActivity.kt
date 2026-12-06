@@ -1,210 +1,186 @@
 package com.example.domoticzmodern
 
-import android.os.Build
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.os.PowerManager
+import android.view.WindowManager
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
+import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.isGranted
+import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
+import kotlin.math.abs
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
+enum class MotionStatus {
+    DISABLED,
+    STANDBY,
+    MOTION_DETECTED
+}
+
+fun wakeUpScreen(context: Context) {
+    val activity = context as? Activity ?: return
+    activity.runOnUiThread {
+        runCatching {
+            val layoutParams = activity.window.attributes
+            layoutParams.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            activity.window.attributes = layoutParams
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = ObsidianBg,
-                    surface = Color(0xFF1E293B),
-                    primary = NeonCyan
-                )
-            ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = ObsidianBg) {
-                    DomoticzWallpanelApp()
-                }
-            }
+    }
+
+    runCatching {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        if (!powerManager.isInteractive) {
+            @Suppress("DEPRECATION")
+            val wakeLock = powerManager.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "DomoticzWallpanel::MotionWakeLock"
+            )
+            wakeLock.acquire(5000L)
         }
     }
 }
 
-@Composable
-fun DomoticzWallpanelApp() {
-    val context = LocalContext.current
-    val prefs = remember { PreferencesManager(context) }
-    val scope = rememberCoroutineScope()
-
-    val savedUrl by prefs.serverUrl.collectAsState(initial = "http://192.168.1.100:8080")
-    val savedUser by prefs.username.collectAsState(initial = "")
-    val savedPass by prefs.password.collectAsState(initial = "")
-    val savedSensitivity by prefs.cameraSensitivity.collectAsState(initial = 75)
-    val savedOrder by prefs.deviceOrder.collectAsState(initial = emptyList())
-    val savedCustomizations by prefs.tileCustomizations.collectAsState(initial = emptyMap())
-
-    var activeSensitivity by remember(savedSensitivity) { mutableIntStateOf(savedSensitivity) }
-    var isLoggedIn by remember { mutableStateOf(false) }
-    var devices by remember { mutableStateOf<List<DomoticzDevice>>(emptyList()) }
-    var plans by remember { mutableStateOf<List<DomoticzPlan>>(emptyList()) }
-    var historyMap by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-
-    suspend fun fetchAllData(url: String, user: String, pass: String, loadHistory: Boolean = false): Boolean {
-        return try {
-            val api = DomoticzClient.create(url, user, pass)
-            val devResponse = api.getDevices()
-            val planResponse = runCatching { api.getPlans() }.getOrNull()
-
-            if (devResponse.status == "OK" && devResponse.result != null) {
-                val cleanDevices = devResponse.result.filterNot { it.isBlinds() }
-                devices = cleanDevices
-                plans = planResponse?.result ?: emptyList()
-
-                if (loadHistory || historyMap.isEmpty()) {
-                    scope.launch {
-                        val updatedHistory = historyMap.toMutableMap()
-                        cleanDevices.filter { it.hasHistoryGraph() }.take(20).forEach { dev ->
-                            val pts = DomoticzClient.fetchHistoryPoints(api, dev)
-                            if (pts.size >= 2) {
-                                updatedHistory[dev.idx] = pts
-                            }
-                        }
-                        historyMap = updatedHistory
-                    }
-                }
-                true
-            } else {
-                errorMsg = "Nieprawidłowa odpowiedź serwera Domoticz"
-                false
-            }
-        } catch (e: Exception) {
-            errorMsg = "Błąd połączenia: ${e.localizedMessage ?: e.javaClass.simpleName}"
-            false
-        }
-    }
-
-    LaunchedEffect(Unit) {
+fun dimScreen(context: Context) {
+    val activity = context as? Activity ?: return
+    activity.runOnUiThread {
         runCatching {
-            if (prefs.autoLogin.first()) {
-                val u = prefs.serverUrl.first()
-                val usr = prefs.username.first()
-                val p = prefs.password.first()
-                activeSensitivity = prefs.cameraSensitivity.first()
-                isLoading = true
-                if (fetchAllData(u, usr, p, loadHistory = true)) {
-                    isLoggedIn = true
-                }
-                isLoading = false
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            val layoutParams = activity.window.attributes
+            layoutParams.screenBrightness = 0.01f
+            activity.window.attributes = layoutParams
+        }
+    }
+}
+
+@OptIn(ExperimentalPermissionsApi::class)
+@Composable
+fun CameraMotionDetector(
+    sensitivityPercent: Int = 75,
+    inactivityTimeoutMs: Long = 60_000L,
+    onStatusChange: (MotionStatus) -> Unit
+) {
+    val pixelThreshold = remember(sensitivityPercent) {
+        (65 - (sensitivityPercent * 0.55f)).toInt().coerceIn(8, 60)
+    }
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cameraPermissionState = rememberPermissionState(Manifest.permission.CAMERA)
+
+    var lastMotionTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var isAwake by remember { mutableStateOf(true) }
+
+    LaunchedEffect(cameraPermissionState.status.isGranted) {
+        if (!cameraPermissionState.status.isGranted) {
+            onStatusChange(MotionStatus.DISABLED)
+            runCatching { cameraPermissionState.launchPermissionRequest() }
+        } else {
+            onStatusChange(MotionStatus.STANDBY)
+        }
+    }
+
+    LaunchedEffect(lastMotionTime, cameraPermissionState.status.isGranted) {
+        if (!cameraPermissionState.status.isGranted) return@LaunchedEffect
+        while (true) {
+            delay(1000)
+            val elapsed = System.currentTimeMillis() - lastMotionTime
+            if (elapsed > 2000L) {
+                onStatusChange(MotionStatus.STANDBY)
             }
-        }.onFailure {
-            isLoading = false
-            errorMsg = "Błąd odczytu ustawień: ${it.localizedMessage}"
+            if (elapsed > inactivityTimeoutMs && isAwake) {
+                isAwake = false
+                dimScreen(context)
+            }
         }
     }
 
-    LaunchedEffect(isLoggedIn) {
-        var counter = 0
-        while (isLoggedIn) {
-            delay(5000)
-            counter++
-            fetchAllData(savedUrl, savedUser, savedPass, loadHistory = (counter % 12 == 0))
-        }
-    }
+    if (cameraPermissionState.status.isGranted) {
+        DisposableEffect(lifecycleOwner, pixelThreshold) {
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+            val executor = Executors.newSingleThreadExecutor()
+            var previousFrame: ByteArray? = null
 
-    if (!isLoggedIn) {
-        WallpanelLoginScreen(
-            initialUrl = savedUrl,
-            initialUser = savedUser,
-            initialPass = savedPass,
-            initialSensitivity = savedSensitivity,
-            isLoading = isLoading,
-            error = errorMsg,
-            onLogin = { url, user, pass, sens ->
-                activeSensitivity = sens
-                scope.launch {
-                    isLoading = true
-                    errorMsg = null
-                    prefs.saveCredentials(url, user, pass, sens)
-                    if (fetchAllData(url, user, pass, loadHistory = true)) {
-                        isLoggedIn = true
+            cameraProviderFuture.addListener({
+                if (executor.isShutdown) return@addListener
+                try {
+                    val cameraProvider = cameraProviderFuture.get()
+                    val selector = when {
+                        cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
+                        cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
+                        else -> null
                     }
-                    isLoading = false
-                }
-            },
-            onDemoMode = { sens ->
-                activeSensitivity = sens
-                devices = listOf(
-                    DomoticzDevice("1", "Lampa Salon", "Light/Switch", "Switch", "On/Off", "On", "On", null, null, 100, null, "1", listOf(1), 1),
-                    DomoticzDevice("2", "Temperatura Salon", "Temp + Humidity", "THGN122", null, null, "22.4 °C, 48 %", 22.4f, 48.0f, null, null, "1", listOf(1), 1),
-                    DomoticzDevice("4", "Termostat Salon", "Thermostat", "SetPoint", null, null, "21.5", 21.2f, null, null, "21.5", "1", listOf(1), 1),
-                    DomoticzDevice("5", "Światło Kuchnia", "Light/Switch", "Switch", "Dimmer", "Set Level: 75 %", "Set Level: 75 %", null, null, 75, null, "2", listOf(2), 1),
-                    DomoticzDevice("6", "Licznik Energii", "Usage", "Electric", null, null, "1240 Watt", null, null, null, null, "2", listOf(2), 1)
-                )
-                historyMap = mapOf(
-                    "2" to listOf(21.1f, 21.4f, 21.8f, 22.0f, 22.3f, 22.1f, 22.4f),
-                    "4" to listOf(20.5f, 20.5f, 21.0f, 21.5f, 21.5f, 21.5f, 21.5f),
-                    "6" to listOf(820f, 950f, 1450f, 1100f, 980f, 1320f, 1240f)
-                )
-                plans = listOf(DomoticzPlan("1", "Salon"), DomoticzPlan("2", "Kuchnia"))
-                isLoggedIn = true
-            }
-        )
-    } else {
-        DynamicWallpanelScreen(
-            devices = devices,
-            plans = plans,
-            historyMap = historyMap,
-            sensitivity = activeSensitivity,
-            savedOrder = savedOrder,
-            savedCustomizations = savedCustomizations,
-            onSaveLayout = { order, customs -> scope.launch { prefs.saveLayout(order, customs) } },
-            onLogout = { scope.launch { prefs.setAutoLogin(false); isLoggedIn = false } },
-            onRefresh = { scope.launch { fetchAllData(savedUrl, savedUser, savedPass, loadHistory = true) } },
-            onToggleSwitch = { device ->
-                scope.launch {
-                    runCatching {
-                        val api = DomoticzClient.create(savedUrl, savedUser, savedPass)
-                        if (device.Type.contains("Scene", true) || device.Type.contains("Group", true)) {
-                            api.switchScene(idx = device.idx, switchCmd = "Toggle")
-                        } else {
-                            api.switchLight(idx = device.idx, switchCmd = "Toggle")
+
+                    if (selector == null) {
+                        onStatusChange(MotionStatus.DISABLED)
+                        return@addListener
+                    }
+
+                    val imageAnalysis = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+
+                    imageAnalysis.setAnalyzer(executor) { imageProxy ->
+                        try {
+                            val buffer = imageProxy.planes[0].buffer
+                            val currentFrame = ByteArray(buffer.remaining())
+                            buffer.get(currentFrame)
+
+                            previousFrame?.let { prev ->
+                                if (prev.size == currentFrame.size) {
+                                    var diffSum = 0L
+                                    var sampledPixels = 0
+                                    for (i in currentFrame.indices step 32) {
+                                        val diff = abs((currentFrame[i].toInt() and 0xFF) - (prev[i].toInt() and 0xFF))
+                                        if (diff > pixelThreshold) diffSum++
+                                        sampledPixels++
+                                    }
+
+                                    if (sampledPixels > 0 && (diffSum.toFloat() / sampledPixels) > 0.05f) {
+                                        lastMotionTime = System.currentTimeMillis()
+                                        onStatusChange(MotionStatus.MOTION_DETECTED)
+                                        if (!isAwake) {
+                                            isAwake = true
+                                            wakeUpScreen(context)
+                                        }
+                                    }
+                                }
+                            }
+                            previousFrame = currentFrame
+                        } catch (_: Exception) {
+                        } finally {
+                            imageProxy.close()
                         }
-                        delay(300)
-                        fetchAllData(savedUrl, savedUser, savedPass)
+                    }
+
+                    cameraProvider.unbindAll()
+                    cameraProvider.bindToLifecycle(
+                        lifecycleOwner,
+                        selector,
+                        imageAnalysis
+                    )
+                } catch (e: Exception) {
+                    onStatusChange(MotionStatus.DISABLED)
+                    e.printStackTrace()
+                }
+            }, ContextCompat.getMainExecutor(context))
+
+            onDispose {
+                runCatching {
+                    if (cameraProviderFuture.isDone) {
+                        cameraProviderFuture.get().unbindAll()
                     }
                 }
-            },
-            onSetLevel = { device, level ->
-                scope.launch {
-                    runCatching {
-                        DomoticzClient.create(savedUrl, savedUser, savedPass)
-                            .switchLight(idx = device.idx, switchCmd = "Set Level", level = level)
-                        delay(300)
-                        fetchAllData(savedUrl, savedUser, savedPass)
-                    }
-                }
-            },
-            onSetSetpoint = { device, temp ->
-                scope.launch {
-                    runCatching {
-                        val api = DomoticzClient.create(savedUrl, savedUser, savedPass)
-                        api.setSetpoint(idx = device.idx, setpoint = DomoticzClient.formatSetpoint(temp))
-                        delay(350)
-                        fetchAllData(savedUrl, savedUser, savedPass, loadHistory = true)
-                    }
-                }
+                executor.shutdownNow()
             }
-        )
+        }
     }
 }
