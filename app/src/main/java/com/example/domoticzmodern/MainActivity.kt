@@ -860,7 +860,7 @@ fun DynamicWallpanelScreen(
                         )
                         if (isEditMode) {
                             Text(
-                                text = "Zmień kolejność, rozmiar (1x1/2x1), kolor lub widoczność kafelka",
+                                text = "Zmień kolejność (◀ ▶), rozmiar (1x1/2x1), kolor (🎨) lub widoczność (👁)",
                                 fontSize = 12.sp,
                                 color = Color.White.copy(alpha = 0.7f)
                             )
