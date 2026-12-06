@@ -5,10 +5,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
+import com.google.gson.JsonDeserializationContext
+import com.google.gson.JsonDeserializer
+import com.google.gson.JsonElement
+import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.lang.reflect.Type
 
 val ObsidianBg = Color(0xFF090D16)
 val GlassSurface = Color(0x14FFFFFF)
@@ -19,6 +24,42 @@ val NeonMagenta = Color(0xFFEC4899)
 val NeonEmerald = Color(0xFF10B981)
 val NeonViolet = Color(0xFFA855F7)
 val NeonCrimson = Color(0xFFEF4444)
+
+class SafeFloatAdapter : JsonDeserializer<Float?> {
+    override fun deserialize(
+        json: JsonElement?,
+        typeOfT: Type?,
+        context: JsonDeserializationContext?
+    ): Float? {
+        if (json == null || json.isJsonNull) return null
+        return runCatching {
+            if (json.isJsonPrimitive) {
+                val str = json.asString.trim().replace(",", ".")
+                if (str.isEmpty()) null else str.toFloatOrNull()
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+}
+
+class SafeIntAdapter : JsonDeserializer<Int?> {
+    override fun deserialize(
+        json: JsonElement?,
+        typeOfT: Type?,
+        context: JsonDeserializationContext?
+    ): Int? {
+        if (json == null || json.isJsonNull) return null
+        return runCatching {
+            if (json.isJsonPrimitive) {
+                val str = json.asString.trim().replace(",", ".")
+                if (str.isEmpty()) null else str.toFloatOrNull()?.toInt()
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+}
 
 enum class TileColorTheme(val label: String, val color: Color?) {
     AUTO("Domyślny", null),
@@ -37,49 +78,49 @@ data class TileCustomization(
 )
 
 data class DomoticzResponse(
-    @SerializedName("status") val status: String?,
-    @SerializedName("result") val result: List<DomoticzDevice>?
+    @SerializedName("status") val status: String? = null,
+    @SerializedName("result") val result: List<DomoticzDevice>? = null
 )
 
 data class DomoticzPlansResponse(
-    @SerializedName("status") val status: String?,
-    @SerializedName("result") val result: List<DomoticzPlan>?
+    @SerializedName("status") val status: String? = null,
+    @SerializedName("result") val result: List<DomoticzPlan>? = null
 )
 
 data class DomoticzPlan(
-    @SerializedName("idx") val idx: String,
-    @SerializedName("Name") val Name: String
+    @SerializedName("idx") val idx: String = "",
+    @SerializedName("Name") val Name: String = ""
 )
 
 data class DomoticzGraphResponse(
-    @SerializedName("status") val status: String?,
-    @SerializedName("result") val result: List<DomoticzGraphPoint>?
+    @SerializedName("status") val status: String? = null,
+    @SerializedName("result") val result: List<DomoticzGraphPoint>? = null
 )
 
 data class DomoticzGraphPoint(
-    @SerializedName("d") val date: String?,
-    @SerializedName("te") val temp: Float?,
-    @SerializedName("hu") val humidity: Float?,
-    @SerializedName("v") val value: Float?,
-    @SerializedName("u") val usage: Float?,
-    @SerializedName("se") val setpoint: Float?
+    @SerializedName("d") val date: String? = null,
+    @JsonAdapter(SafeFloatAdapter::class) @SerializedName("te") val temp: Float? = null,
+    @JsonAdapter(SafeFloatAdapter::class) @SerializedName("hu") val humidity: Float? = null,
+    @JsonAdapter(SafeFloatAdapter::class) @SerializedName("v") val value: Float? = null,
+    @JsonAdapter(SafeFloatAdapter::class) @SerializedName("u") val usage: Float? = null,
+    @JsonAdapter(SafeFloatAdapter::class) @SerializedName("se") val setpoint: Float? = null
 )
 
 data class DomoticzDevice(
-    @SerializedName("idx") val idx: String,
-    @SerializedName("Name") val Name: String,
-    @SerializedName("Type") val Type: String,
-    @SerializedName("SubType") val SubType: String?,
-    @SerializedName("SwitchType") val SwitchType: String?,
-    @SerializedName("Status") val Status: String?,
-    @SerializedName("Data") val Data: String,
-    @SerializedName("Temp") val Temp: Float?,
-    @SerializedName("Humidity") val Humidity: Int?,
-    @SerializedName("Level") val Level: Int?,
-    @SerializedName("SetPoint") val SetPoint: String?,
-    @SerializedName("PlanID") val PlanID: String?,
-    @SerializedName("PlanIDs") val PlanIDs: List<Int>?,
-    @SerializedName("Favorite") val Favorite: Int
+    @SerializedName("idx") val idx: String = "",
+    @SerializedName("Name") val Name: String = "Urządzenie",
+    @SerializedName("Type") val Type: String = "",
+    @SerializedName("SubType") val SubType: String? = null,
+    @SerializedName("SwitchType") val SwitchType: String? = null,
+    @SerializedName("Status") val Status: String? = null,
+    @SerializedName("Data") val Data: String = "",
+    @JsonAdapter(SafeFloatAdapter::class) @SerializedName("Temp") val Temp: Float? = null,
+    @JsonAdapter(SafeFloatAdapter::class) @SerializedName("Humidity") val Humidity: Float? = null,
+    @JsonAdapter(SafeIntAdapter::class) @SerializedName("Level") val Level: Int? = null,
+    @SerializedName("SetPoint") val SetPoint: String? = null,
+    @SerializedName("PlanID") val PlanID: String? = null,
+    @SerializedName("PlanIDs") val PlanIDs: List<Int>? = null,
+    @SerializedName("Favorite") val Favorite: Int = 0
 ) {
     fun isThermostat(): Boolean {
         return Type.equals("Thermostat", ignoreCase = true) ||
