@@ -89,22 +89,27 @@ fun DomoticzWallpanelApp() {
                 false
             }
         } catch (e: Exception) {
-            errorMsg = "Błąd połączenia: ${e.localizedMessage}"
+            errorMsg = "Błąd połączenia: ${e.localizedMessage ?: e.javaClass.simpleName}"
             false
         }
     }
 
     LaunchedEffect(Unit) {
-        if (prefs.autoLogin.first()) {
-            val u = prefs.serverUrl.first()
-            val usr = prefs.username.first()
-            val p = prefs.password.first()
-            activeSensitivity = prefs.cameraSensitivity.first()
-            isLoading = true
-            if (fetchAllData(u, usr, p, loadHistory = true)) {
-                isLoggedIn = true
+        runCatching {
+            if (prefs.autoLogin.first()) {
+                val u = prefs.serverUrl.first()
+                val usr = prefs.username.first()
+                val p = prefs.password.first()
+                activeSensitivity = prefs.cameraSensitivity.first()
+                isLoading = true
+                if (fetchAllData(u, usr, p, loadHistory = true)) {
+                    isLoggedIn = true
+                }
+                isLoading = false
             }
+        }.onFailure {
             isLoading = false
+            errorMsg = "Błąd odczytu ustawień: ${it.localizedMessage}"
         }
     }
 
@@ -141,7 +146,7 @@ fun DomoticzWallpanelApp() {
                 activeSensitivity = sens
                 devices = listOf(
                     DomoticzDevice("1", "Lampa Salon", "Light/Switch", "Switch", "On/Off", "On", "On", null, null, 100, null, "1", listOf(1), 1),
-                    DomoticzDevice("2", "Temperatura Salon", "Temp + Humidity", "THGN122", null, null, "22.4 °C, 48 %", 22.4f, 48, null, null, "1", listOf(1), 1),
+                    DomoticzDevice("2", "Temperatura Salon", "Temp + Humidity", "THGN122", null, null, "22.4 °C, 48 %", 22.4f, 48.0f, null, null, "1", listOf(1), 1),
                     DomoticzDevice("4", "Termostat Salon", "Thermostat", "SetPoint", null, null, "21.5", 21.2f, null, null, "21.5", "1", listOf(1), 1),
                     DomoticzDevice("5", "Światło Kuchnia", "Light/Switch", "Switch", "Dimmer", "Set Level: 75 %", "Set Level: 75 %", null, null, 75, null, "2", listOf(2), 1),
                     DomoticzDevice("6", "Licznik Energii", "Usage", "Electric", null, null, "1240 Watt", null, null, null, null, "2", listOf(2), 1)
