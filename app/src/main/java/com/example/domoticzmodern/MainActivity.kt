@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -36,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -414,6 +416,7 @@ fun DomoticzWallpanelApp() {
         }
     }
 
+    // Automatyczne logowanie przy starcie aplikacji, jeśli dane zostały wcześniej zapisane
     LaunchedEffect(Unit) {
         val shouldAutoLogin = prefs.autoLogin.first()
         if (shouldAutoLogin) {
@@ -429,6 +432,7 @@ fun DomoticzWallpanelApp() {
         }
     }
 
+    // Cykliczne odświeżanie stanów urządzeń co 5 sekund w tle
     LaunchedEffect(isLoggedIn) {
         while (isLoggedIn) {
             delay(5000)
