@@ -24,13 +24,13 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build Release APK
-        run: gradle assembleRelease
+      - name: Build Debug APK
+        run: gradle assembleDebug
 
       - name: Generate Keystore and Sign APK
         run: |
           keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias mykey -storepass 123456 -keypass 123456 -dname "CN=Domoticz, OU=Dev, O=Home, L=City, S=State, C=PL"
-          UNSIGNED_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          UNSIGNED_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
           $BUILD_TOOLS/zipalign -v -p 4 "$UNSIGNED_APK" aligned.apk
           $BUILD_TOOLS/apksigner sign --ks release.jks --ks-key-alias mykey --ks-pass pass:123456 --key-pass pass:123456 --out DomoticzWallpanel-signed.apk aligned.apk
