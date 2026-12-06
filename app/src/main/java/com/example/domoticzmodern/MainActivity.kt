@@ -72,7 +72,7 @@ import java.util.concurrent.Executors
 import kotlin.math.*
 
 // ============================================================================
-// PALETA KOLORÓW (Obsidian & Neon Glow)
+// PALETA KOLOROW (Obsidian & Neon Glow)
 // ============================================================================
 val ObsidianBg = Color(0xFF090D16)
 val GlassSurface = Color(0x14FFFFFF)
@@ -85,8 +85,8 @@ val NeonViolet = Color(0xFFA855F7)
 val NeonCrimson = Color(0xFFEF4444)
 
 enum class TileColorTheme(val label: String, val color: Color?) {
-    AUTO("Domyślny", null),
-    CYAN("Błękitny", NeonCyan),
+    AUTO("Domyslny", null),
+    CYAN("Blekitny", NeonCyan),
     EMERALD("Szmaragdowy", NeonEmerald),
     AMBER("Bursztynowy", NeonAmber),
     MAGENTA("Purpurowy", NeonMagenta),
@@ -201,7 +201,7 @@ object DomoticzClient {
 }
 
 // ============================================================================
-// ZAPIS USTAWIEŃ I UKŁADU KAFELKÓW (DataStore)
+// ZAPIS USTAWIEN I UKLADU KAFELKOW (DataStore)
 // ============================================================================
 val Context.dataStore by preferencesDataStore(name = "domoticz_wallpanel")
 
@@ -263,7 +263,7 @@ class PreferencesManager(private val context: Context) {
 }
 
 // ============================================================================
-// WYBUDZANIE EKRANU I DETEKCJA RUCHU PRZEDNIĄ KAMERĄ
+// WYBUDZANIE EKRANU I DETEKCJA RUCHU PRZEDNIA KAMERA
 // ============================================================================
 enum class MotionStatus {
     DISABLED,
@@ -402,7 +402,7 @@ fun CameraMotionDetector(
 }
 
 // ============================================================================
-// GŁÓWNA AKTYWNOŚĆ I NAWIGACJA
+// GLOWNA AKTYWNOSC I NAWIGACJA
 // ============================================================================
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -458,11 +458,11 @@ fun DomoticzWallpanelApp() {
                 plans = planResponse?.result ?: emptyList()
                 true
             } else {
-                errorMsg = "Nieprawidłowa odpowiedź serwera Domoticz"
+                errorMsg = "Nieprawidlowa odpowiedz serwera Domoticz"
                 false
             }
         } catch (e: Exception) {
-            errorMsg = "Błąd połączenia: ${e.localizedMessage}"
+            errorMsg = "Blad polaczenia: ${e.localizedMessage}"
             false
         }
     }
@@ -516,7 +516,7 @@ fun DomoticzWallpanelApp() {
                     DomoticzDevice("2", "Temperatura Salon", "Temp + Humidity", "THGN122", null, null, "22.4 °C, 48 %", null, null, "1", listOf(1), 1),
                     DomoticzDevice("3", "Rolety Taras", "Light/Switch", "Switch", "Blinds Percentage", "Open", "Set Level: 60 %", 60, null, "1", listOf(1), 1),
                     DomoticzDevice("4", "Ogrzewanie", "Thermostat", "SetPoint", null, null, "21.5", null, "21.5", "1", listOf(1), 1),
-                    DomoticzDevice("5", "Światło Kuchnia", "Light/Switch", "Switch", "Dimmer", "Set Level: 75 %", "Set Level: 75 %", 75, null, "2", listOf(2), 1),
+                    DomoticzDevice("5", "Swiatlo Kuchnia", "Light/Switch", "Switch", "Dimmer", "Set Level: 75 %", "Set Level: 75 %", 75, null, "2", listOf(2), 1),
                     DomoticzDevice("6", "Licznik Energii", "Usage", "Electric", null, null, "1240 Watt", null, null, "2", listOf(2), 1)
                 )
                 plans = listOf(DomoticzPlan("1", "Salon"), DomoticzPlan("2", "Kuchnia"))
@@ -630,7 +630,7 @@ fun WallpanelLoginScreen(
                     OutlinedTextField(
                         value = user,
                         onValueChange = { user = it },
-                        label = { Text("Użytkownik") },
+                        label = { Text("Uzytkownik") },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(16.dp),
                         singleLine = true
@@ -638,7 +638,7 @@ fun WallpanelLoginScreen(
                     OutlinedTextField(
                         value = pass,
                         onValueChange = { pass = it },
-                        label = { Text("Hasło") },
+                        label = { Text("Haslo") },
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(16.dp),
@@ -660,7 +660,7 @@ fun WallpanelLoginScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Rounded.Sensors, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
-                            Text("Czułość wybudzania kamerą", fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
+                            Text("Czulosc wybudzania kamera", fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
                         }
                         Text("${sensitivity.toInt()}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NeonCyan)
                     }
@@ -691,7 +691,7 @@ fun WallpanelLoginScreen(
                             .height(50.dp),
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text("Podgląd Demo")
+                        Text("Podglad Demo")
                     }
                     Button(
                         onClick = { onLogin(url, user, pass, sensitivity.toInt()) },
@@ -705,7 +705,7 @@ fun WallpanelLoginScreen(
                         if (isLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.Black)
                         } else {
-                            Text("Połącz z Domoticz", fontWeight = FontWeight.Bold)
+                            Text("Polacz z Domoticz", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -749,7 +749,7 @@ fun DynamicWallpanelScreen(
         if (plans.isNotEmpty()) {
             base.addAll(plans.map { it.Name })
         } else {
-            base.addAll(listOf("Światła", "Czujniki", "Rolety", "Klimat"))
+            base.addAll(listOf("Swiatla", "Czujniki", "Rolety", "Klimat"))
         }
         base
     }
@@ -766,7 +766,7 @@ fun DynamicWallpanelScreen(
         val byCategory = when (selectedCategory) {
             "Ulubione" -> orderedDevices.filter { it.Favorite == 1 }.ifEmpty { orderedDevices }
             "Wszystkie" -> orderedDevices
-            "Światła" -> orderedDevices.filter { it.Type.contains("Light", true) || it.Type.contains("Switch", true) }
+            "Swiatla" -> orderedDevices.filter { it.Type.contains("Light", true) || it.Type.contains("Switch", true) }
             "Czujniki" -> orderedDevices.filter { it.Type.contains("Temp", true) || it.Type.contains("Humidity", true) || it.Type.contains("Usage", true) || it.Type.contains("General", true) }
             "Rolety" -> orderedDevices.filter { it.SwitchType?.contains("Blinds", true) == true }
             "Klimat" -> orderedDevices.filter { it.Type.contains("Thermostat", true) || it.Type.contains("Temp", true) }
@@ -853,14 +853,14 @@ fun DynamicWallpanelScreen(
                 ) {
                     Column {
                         Text(
-                            text = if (isEditMode) "Tryb Edycji Panelu • $selectedCategory" else "$selectedCategory (${filteredDevices.size})",
+                            text = if (isEditMode) "Tryb Edycji Panelu - $selectedCategory" else "$selectedCategory (${filteredDevices.size})",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (isEditMode) NeonAmber else Color.White
                         )
                         if (isEditMode) {
                             Text(
-                                text = "Zmień kolejność (◀ ▶), rozmiar (1x1/2x1), kolor (🎨) lub widoczność (👁)",
+                                text = "Zmien kolejnosc (< >), rozmiar (1x1/2x1), kolor lub widocznosc",
                                 fontSize = 12.sp,
                                 color = Color.White.copy(alpha = 0.7f)
                             )
@@ -890,12 +890,12 @@ fun DynamicWallpanelScreen(
                         ) {
                             Icon(
                                 imageVector = if (isEditMode) Icons.Rounded.Check else Icons.Rounded.Edit,
-                                contentDescription = "Edytuj układ"
+                                contentDescription = "Edytuj uklad"
                             )
                         }
 
                         IconButton(onClick = onRefresh) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Odśwież", tint = NeonCyan)
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Odswiez", tint = NeonCyan)
                         }
                     }
                 }
@@ -1204,7 +1204,7 @@ fun DeviceControlDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!isThermostat) {
                     TextButton(onClick = onToggle) {
-                        Text("Przełącz On/Off", color = NeonAmber)
+                        Text("Przelacz On/Off", color = NeonAmber)
                     }
                 }
                 TextButton(onClick = onDismiss) {
@@ -1243,7 +1243,7 @@ fun MotionStatusBadge(status: MotionStatus) {
     val label = when (status) {
         MotionStatus.MOTION_DETECTED -> "Ruch"
         MotionStatus.STANDBY -> "Czuwanie"
-        MotionStatus.DISABLED -> "Kamera wył."
+        MotionStatus.DISABLED -> "Kamera wyl."
     }
 
     Row(
