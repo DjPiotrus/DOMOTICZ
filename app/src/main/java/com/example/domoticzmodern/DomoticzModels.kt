@@ -10,16 +10,6 @@ import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-val ObsidianBg = Color(0xFF090D16)
-val GlassSurface = Color(0x14FFFFFF)
-val GlassBorder = Color(0x26FFFFFF)
-val NeonCyan = Color(0xFF38BDF8)
-val NeonAmber = Color(0xFFF59E0B)
-val NeonMagenta = Color(0xFFEC4899)
-val NeonEmerald = Color(0xFF10B981)
-val NeonViolet = Color(0xFFA855F7)
-val NeonCrimson = Color(0xFFEF4444)
-
 enum class TileColorTheme(val label: String, val color: Color?) {
     AUTO("Domyślny", null),
     CYAN("Błękitny", NeonCyan),
