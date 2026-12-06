@@ -180,7 +180,7 @@ fun DynamicWallpanelScreen(
                                     }
                                 }
                             },
-                            onLongClick = { if (!isEditMode) editingDevice = it },
+                            onLongClick = { if (!isEditMode) editingDevice = device },
                             onQuickSetLevel = { lvl -> onSetLevel(device, lvl) },
                             onQuickSetSetpoint = { temp -> onSetSetpoint(device, temp) },
                             onMoveLeft = { moveDevice(device.idx, -1) },
