@@ -2,8 +2,11 @@ package com.example.domoticzmodern
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,11 +15,14 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +46,9 @@ fun SmartDeviceTile(
     onCycleColor: () -> Unit,
     onToggleHidden: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
     val isThermostat = device.isThermostat()
     val isOn = device.Status?.equals("On", true) == true ||
             device.Status?.startsWith("Set Level", true) == true ||
@@ -78,15 +87,23 @@ fun SmartDeviceTile(
 
     GlassCard(
         modifier = Modifier
-            .height(if (isEditMode) 170.dp else if (hasHistory) 168.dp else 135.dp)
+            .height(if (isEditMode) 172.dp else if (hasHistory) 170.dp else 138.dp)
             .alpha(if (customization.hidden && isEditMode) 0.45f else 1f)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        glowBrush = if (activeHighlight) Brush.verticalGradient(
-            listOf(accentColor.copy(alpha = if (isOn || isThermostat) 0.24f else 0.14f), Color.Transparent)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
+        isPressedEffect = isPressed,
+        glowBrush = if (activeHighlight) Brush.radialGradient(
+            colors = listOf(accentColor.copy(alpha = if (isOn || isThermostat) 0.30f else 0.16f), Color.Transparent),
+            center = Offset(80f, 60f),
+            radius = 350f
         ) else null,
         borderColor = when {
-            isEditMode -> NeonAmber.copy(alpha = 0.65f)
-            activeHighlight -> accentColor.copy(alpha = 0.5f)
+            isEditMode -> NeonAmber
+            activeHighlight -> accentColor.copy(alpha = 0.75f)
             else -> GlassBorder
         }
     ) {
@@ -105,7 +122,7 @@ fun SmartDeviceTile(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color.White.copy(alpha = 0.14f))
+                            .background(Color.White.copy(alpha = 0.16f))
                             .clickable { onToggleSize() }
                             .padding(horizontal = 7.dp, vertical = 4.dp)
                     ) {
@@ -132,17 +149,29 @@ fun SmartDeviceTile(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Trójwymiarowa kapsuła ikony z cieniem i obwódką świetlną
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
+                            .shadow(if (activeHighlight) 10.dp else 4.dp, CircleShape, spotColor = if (activeHighlight) accentColor else Color.Black)
                             .clip(CircleShape)
-                            .background(if (activeHighlight) accentColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f)),
+                            .background(
+                                Brush.linearGradient(
+                                    colors = if (activeHighlight) listOf(accentColor.copy(alpha = 0.45f), accentColor.copy(alpha = 0.18f))
+                                    else listOf(Color(0xFF334155), Color(0xFF1E293B))
+                                )
+                            )
+                            .border(
+                                1.dp,
+                                if (activeHighlight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.15f),
+                                CircleShape
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (activeHighlight) accentColor else Color.White.copy(alpha = 0.75f),
+                            tint = if (activeHighlight) Color.White else Color.White.copy(alpha = 0.75f),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -154,7 +183,7 @@ fun SmartDeviceTile(
                 Text(
                     text = if (isEditMode) selectedTheme.label else displayValue,
                     fontSize = if (isEditMode) 13.sp else 16.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = if (activeHighlight) accentColor else Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -162,7 +191,7 @@ fun SmartDeviceTile(
                 Text(
                     text = device.Name,
                     fontSize = 13.sp,
-                    color = Color.White.copy(alpha = 0.75f),
+                    color = Color.White.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
