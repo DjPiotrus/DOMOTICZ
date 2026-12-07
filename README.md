@@ -1,1 +1,1 @@
-To będzie WallPanel do Domoticza , prace w trakcie
+To będzie WallPanel do Domoticza , prace w trakcie APK Android
