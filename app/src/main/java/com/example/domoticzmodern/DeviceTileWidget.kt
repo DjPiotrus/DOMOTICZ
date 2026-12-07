@@ -3,6 +3,7 @@ package com.example.domoticzmodern
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -61,12 +62,12 @@ fun SmartDeviceTile(
     val (icon, defaultAccentColor) = remember(device.Type, device.SubType, device.SwitchType) {
         when {
             isThermostat -> Icons.Rounded.LocalFireDepartment to Color(0xFFF97316)
-            device.Type.contains("Temp", true) -> Icons.Rounded.Thermostat to Color(0xFFFBBF24)
-            device.Type.contains("Humidity", true) -> Icons.Rounded.WaterDrop to Color(0xFF38BDF8)
+            device.Type.contains("Temp", true) -> Icons.Rounded.Thermostat to Color(0xFF38BDF8)
+            device.Type.contains("Humidity", true) -> Icons.Rounded.WaterDrop to Color(0xFF06B6D4)
             device.Type.contains("Usage", true) || device.Data.contains("Watt", true) -> Icons.Rounded.Bolt to Color(0xFFF59E0B)
             device.Type.contains("Scene", true) || device.Type.contains("Group", true) -> Icons.Rounded.AutoAwesome to Color(0xFFA855F7)
-            device.isSwitchOrLight() -> Icons.Rounded.Lightbulb to Color(0xFFFB7185)
-            else -> Icons.Rounded.Sensors to Color(0xFF34D399)
+            device.isSwitchOrLight() -> Icons.Rounded.Lightbulb to Color(0xFFFBBF24)
+            else -> Icons.Rounded.Sensors to Color(0xFF10B981)
         }
     }
 
@@ -89,9 +90,17 @@ fun SmartDeviceTile(
 
     val tileHeight = when {
         isEditMode -> 195.dp
-        isThermostat -> 215.dp
-        isDimmer || hasHistory -> 158.dp
-        else -> 118.dp
+        isThermostat -> 220.dp
+        hasHistory -> 162.dp
+        else -> 122.dp
+    }
+
+    val neonBorder = when {
+        isEditMode -> Brush.linearGradient(listOf(Color(0xFFFBBF24), Color(0xFFF59E0B)))
+        activeHighlight -> Brush.linearGradient(
+            listOf(accentColor.copy(alpha = 0.85f), accentColor.copy(alpha = 0.18f), Color.White.copy(alpha = 0.12f))
+        )
+        else -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.04f)))
     }
 
     GlassCard(
@@ -105,16 +114,13 @@ fun SmartDeviceTile(
                 onLongClick = onLongClick
             ),
         isPressedEffect = isPressed,
-        glowBrush = if (activeHighlight) Brush.radialGradient(
-            colors = listOf(accentColor.copy(alpha = if (isOn || isThermostat) 0.24f else 0.12f), Color.Transparent),
-            center = Offset(70f, 50f),
-            radius = 340f
+        contentPadding = if (isDimmer && !isEditMode) PaddingValues(0.dp) else PaddingValues(18.dp),
+        glowBrush = if (activeHighlight && !isDimmer) Brush.radialGradient(
+            colors = listOf(accentColor.copy(alpha = if (isOn || isThermostat) 0.28f else 0.12f), Color.Transparent),
+            center = Offset(80f, 60f),
+            radius = 380f
         ) else null,
-        borderColor = when {
-            isEditMode -> Color(0xFFFBBF24)
-            activeHighlight -> accentColor.copy(alpha = 0.45f)
-            else -> Color.White.copy(alpha = 0.12f)
-        }
+        borderBrush = neonBorder
     ) {
         if (isEditMode) {
             Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -207,18 +213,18 @@ fun SmartDeviceTile(
                     Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
                 }
 
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(104.dp)) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(108.dp)) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val stroke = 9.dp.toPx()
+                        val stroke = 10.dp.toPx()
                         drawArc(
-                            color = Color.White.copy(alpha = 0.12f),
+                            color = Color.White.copy(alpha = 0.10f),
                             startAngle = 140f,
                             sweepAngle = 260f,
                             useCenter = false,
                             style = Stroke(width = stroke, cap = StrokeCap.Round)
                         )
                         drawArc(
-                            color = accentColor,
+                            brush = Brush.sweepGradient(listOf(NeonCyan, NeonEmerald, NeonAmber, NeonCrimson)),
                             startAngle = 140f,
                             sweepAngle = 260f * progress,
                             useCenter = false,
@@ -228,8 +234,8 @@ fun SmartDeviceTile(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = String.format(Locale.US, "%.1f°", setpoint),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
                         if (device.Temp != null) {
@@ -249,33 +255,87 @@ fun SmartDeviceTile(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
                             .clickable { onQuickSetSetpoint((setpoint - 0.5f).coerceAtLeast(5f)) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.Remove, contentDescription = "Zmniejsz", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(accentColor)
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
+                    Text(
+                        text = "TERMOSTAT",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = accentColor
+                    )
 
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
                             .clickable { onQuickSetSetpoint((setpoint + 0.5f).coerceAtMost(35f)) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = "Zwiększ", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        } else if (isDimmer) {
+            BubbleTileBackgroundSlider(
+                level = if (isOn) (device.Level ?: 100) else 0,
+                accentColor = accentColor,
+                onLevelChanged = { newLevel -> onQuickSetLevel(newLevel) }
+            ) { livePct ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (livePct > 0) accentColor.copy(alpha = 0.28f)
+                                else Color.White.copy(alpha = 0.08f)
+                            )
+                            .border(
+                                1.dp,
+                                if (livePct > 0) accentColor.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.12f),
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (livePct > 0) accentColor else Color.White.copy(alpha = 0.6f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = device.Name,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (livePct > 0) "$livePct%" else "Wyłączone",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (livePct > 0) accentColor else Color.White.copy(alpha = 0.5f)
+                        )
                     }
                 }
             }
@@ -288,11 +348,16 @@ fun SmartDeviceTile(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(
                                 if (activeHighlight) accentColor.copy(alpha = 0.25f)
-                                else Color.White.copy(alpha = 0.10f)
+                                else Color.White.copy(alpha = 0.08f)
+                            )
+                            .border(
+                                1.dp,
+                                if (activeHighlight) accentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f),
+                                CircleShape
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -300,7 +365,7 @@ fun SmartDeviceTile(
                             imageVector = icon,
                             contentDescription = null,
                             tint = if (activeHighlight) accentColor else Color.White.copy(alpha = 0.65f),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(23.dp)
                         )
                     }
 
@@ -317,7 +382,7 @@ fun SmartDeviceTile(
                         Text(
                             text = displayValue,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = if (activeHighlight) accentColor else Color.White.copy(alpha = 0.55f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -325,17 +390,11 @@ fun SmartDeviceTile(
                     }
                 }
 
-                if (isDimmer) {
-                    FrostedSliderBar(
-                        level = if (isOn) (device.Level ?: 100) else 0,
-                        accentColor = accentColor,
-                        onLevelChanged = { newLevel -> onQuickSetLevel(newLevel) }
-                    )
-                } else if (hasHistory) {
+                if (hasHistory) {
                     TileSparkline(
                         points = historyPoints,
                         lineColor = accentColor,
-                        modifier = Modifier.fillMaxWidth().height(34.dp)
+                        modifier = Modifier.fillMaxWidth().height(36.dp)
                     )
                 }
             }
