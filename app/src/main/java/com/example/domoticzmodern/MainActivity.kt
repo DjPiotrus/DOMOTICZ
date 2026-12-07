@@ -51,11 +51,11 @@ fun DomoticzWallpanelApp() {
     val savedSensitivity by prefs.cameraSensitivity.collectAsState(initial = 75)
     val savedOrder by prefs.deviceOrder.collectAsState(initial = emptyList())
     val savedCustomizations by prefs.tileCustomizations.collectAsState(initial = emptyMap())
+    val savedPages by prefs.pageNames.collectAsState(initial = listOf("Ekran 1", "Ekran 2", "Ekran 3"))
 
     var activeSensitivity by remember(savedSensitivity) { mutableIntStateOf(savedSensitivity) }
     var isLoggedIn by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf<List<DomoticzDevice>>(emptyList()) }
-    var plans by remember { mutableStateOf<List<DomoticzPlan>>(emptyList()) }
     var historyMap by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -64,12 +64,10 @@ fun DomoticzWallpanelApp() {
         return try {
             val api = DomoticzClient.create(url, user, pass)
             val devResponse = api.getDevices()
-            val planResponse = runCatching { api.getPlans() }.getOrNull()
 
             if (devResponse.status == "OK" && devResponse.result != null) {
                 val cleanDevices = devResponse.result.filterNot { it.isBlinds() }
                 devices = cleanDevices
-                plans = planResponse?.result ?: emptyList()
 
                 if (loadHistory || historyMap.isEmpty()) {
                     scope.launch {
@@ -156,19 +154,21 @@ fun DomoticzWallpanelApp() {
                     "4" to listOf(20.5f, 20.5f, 21.0f, 21.5f, 21.5f, 21.5f, 21.5f),
                     "6" to listOf(820f, 950f, 1450f, 1100f, 980f, 1320f, 1240f)
                 )
-                plans = listOf(DomoticzPlan("1", "Salon"), DomoticzPlan("2", "Kuchnia"))
                 isLoggedIn = true
             }
         )
+
     } else {
         DynamicWallpanelScreen(
             devices = devices,
-            plans = plans,
             historyMap = historyMap,
             sensitivity = activeSensitivity,
             savedOrder = savedOrder,
             savedCustomizations = savedCustomizations,
-            onSaveLayout = { order, customs -> scope.launch { prefs.saveLayout(order, customs) } },
+            savedPages = savedPages,
+            onSaveLayout = { order, customs, pages ->
+                scope.launch { prefs.saveLayout(order, customs, pages) }
+            },
             onLogout = { scope.launch { prefs.setAutoLogin(false); isLoggedIn = false } },
             onRefresh = { scope.launch { fetchAllData(savedUrl, savedUser, savedPass, loadHistory = true) } },
             onToggleSwitch = { device ->
