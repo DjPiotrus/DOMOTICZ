@@ -24,6 +24,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,7 +56,7 @@ fun DynamicWallpanelScreen(
     var renamingPageIndex by remember { mutableStateOf<Int?>(null) }
     var isEditMode by remember { mutableStateOf(false) }
 
-    var timeText by remember { mutableStateOf("12:15") }
+    var timeText by remember { mutableStateOf("12:39") }
     var dateText by remember { mutableStateOf("7 gru 2026") }
 
     LaunchedEffect(Unit) {
@@ -114,6 +116,27 @@ fun DynamicWallpanelScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DeepObsidian)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF0E3A5D).copy(alpha = 0.65f), Color.Transparent),
+                    center = Offset(250f, 150f),
+                    radius = 950f
+                )
+            )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF0D4A3E).copy(alpha = 0.45f), Color.Transparent),
+                    center = Offset(1150f, 250f),
+                    radius = 850f
+                )
+            )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF4A2E12).copy(alpha = 0.45f), Color.Transparent),
+                    center = Offset(750f, 800f),
+                    radius = 900f
+                )
+            )
             .padding(16.dp)
     ) {
         Column(
@@ -128,8 +151,12 @@ fun DynamicWallpanelScreen(
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(GraphiteCardBg)
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .background(Color(0xFF1A253C).copy(alpha = 0.72f))
+                        .border(
+                            1.dp,
+                            Brush.horizontalGradient(listOf(ElectricCyan.copy(alpha = 0.5f), Color.White.copy(alpha = 0.18f))),
+                            CircleShape
+                        )
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -147,8 +174,8 @@ fun DynamicWallpanelScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clip(CircleShape)
-                        .background(GraphiteCardBg)
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .background(Color(0xFF1A253C).copy(alpha = 0.72f))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                         .padding(horizontal = 18.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -167,7 +194,7 @@ fun DynamicWallpanelScreen(
                         Text(
                             text = dateText,
                             fontSize = 13.sp,
-                            color = Color.White.copy(alpha = 0.6f)
+                            color = Color.White.copy(alpha = 0.65f)
                         )
                     }
 
@@ -188,12 +215,12 @@ fun DynamicWallpanelScreen(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(
-                                            if (isSelected) Color(0xFF23293A)
-                                            else Color.Transparent
+                                            if (isSelected) ElectricCyan.copy(alpha = 0.24f)
+                                            else Color.White.copy(alpha = 0.05f)
                                         )
                                         .border(
                                             1.dp,
-                                            if (isSelected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                                            if (isSelected) ElectricCyan.copy(alpha = 0.65f) else Color.Transparent,
                                             CircleShape
                                         )
                                         .clickable {
@@ -209,7 +236,7 @@ fun DynamicWallpanelScreen(
                                         text = pageTitle,
                                         fontSize = 14.sp,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.55f)
+                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
                                     )
                                     if (isEditMode && isSelected) {
                                         Icon(
@@ -277,7 +304,7 @@ fun DynamicWallpanelScreen(
                             Icon(
                                 imageVector = if (isEditMode) Icons.Rounded.Check else Icons.Rounded.Edit,
                                 contentDescription = "Konfiguruj",
-                                tint = if (isEditMode) CoralAmber else Color.White.copy(alpha = 0.8f)
+                                tint = if (isEditMode) CoralAmber else Color.White.copy(alpha = 0.85f)
                             )
                         }
 
@@ -285,7 +312,7 @@ fun DynamicWallpanelScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Odśwież",
-                                tint = Color.White.copy(alpha = 0.8f)
+                                tint = Color.White.copy(alpha = 0.85f)
                             )
                         }
 
@@ -293,7 +320,7 @@ fun DynamicWallpanelScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Logout,
                                 contentDescription = "Wyloguj",
-                                tint = Color.White.copy(alpha = 0.55f)
+                                tint = Color.White.copy(alpha = 0.6f)
                             )
                         }
                     }
@@ -315,7 +342,7 @@ fun DynamicWallpanelScreen(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             text = "Brak kafelków na tym ekranie.\nKliknij ikonę ołówka u góry, aby przenieść tu urządzenia.",
-                            color = Color.White.copy(alpha = 0.45f),
+                            color = Color.White.copy(alpha = 0.5f),
                             fontSize = 14.sp
                         )
                     }
