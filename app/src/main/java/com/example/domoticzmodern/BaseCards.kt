@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,22 +23,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-val CoralAmber = Color(0xFFFF7A00)
-val ElectricCyan = Color(0xFF00D2FF)
-val DeepObsidian = Color(0xFF080A0F)
-val GraphiteCardBg = Color(0xFF121620)
+val CoralAmber = Color(0xFFFBBF24)
+val ElectricCyan = Color(0xFF38BDF8)
+val AuroraEmerald = Color(0xFF10B981)
+val DeepObsidian = Color(0xFF050811)
+val GraphiteCardBg = Color(0xFF131B2E)
 
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     glowBrush: Brush? = null,
     borderBrush: Brush = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f))
+        listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f))
     ),
     isPressedEffect: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(13.dp),
@@ -48,10 +46,16 @@ fun GlassCard(
     val scale by animateFloatAsState(
         targetValue = if (isPressedEffect) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
-        label = "cardScale"
+        label = "spatialScale"
     )
 
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(24.dp)
+    val frostedGlass = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFF1B253B).copy(alpha = 0.62f),
+            Color(0xFF0D1322).copy(alpha = 0.78f)
+        )
+    )
 
     Box(
         modifier = modifier
@@ -60,15 +64,15 @@ fun GlassCard(
                 scaleY = scale
             }
             .shadow(
-                elevation = 10.dp,
+                elevation = 14.dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.7f),
-                spotColor = Color.Black.copy(alpha = 0.7f)
+                ambientColor = Color.Black.copy(alpha = 0.65f),
+                spotColor = Color.Black.copy(alpha = 0.65f)
             )
             .clip(shape)
-            .background(GraphiteCardBg)
+            .background(frostedGlass)
             .then(if (glowBrush != null) Modifier.background(glowBrush) else Modifier)
-            .border(1.dp, borderBrush, shape)
+            .border(1.1.dp, borderBrush, shape)
             .padding(contentPadding),
         content = content
     )
@@ -77,7 +81,7 @@ fun GlassCard(
 @Composable
 fun CameraPulseDot(status: MotionStatus) {
     val dotColor = when (status) {
-        MotionStatus.MOTION_DETECTED -> Color(0xFF10B981)
+        MotionStatus.MOTION_DETECTED -> AuroraEmerald
         MotionStatus.STANDBY -> CoralAmber
         MotionStatus.DISABLED -> Color.White.copy(alpha = 0.25f)
     }
@@ -85,7 +89,7 @@ fun CameraPulseDot(status: MotionStatus) {
     val infiniteTransition = rememberInfiniteTransition(label = "camPulse")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = if (status == MotionStatus.MOTION_DETECTED) 1.7f else 1.2f,
+        targetValue = if (status == MotionStatus.MOTION_DETECTED) 1.75f else 1.2f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = if (status == MotionStatus.MOTION_DETECTED) 650 else 1800),
             repeatMode = RepeatMode.Reverse
@@ -112,88 +116,70 @@ fun CameraPulseDot(status: MotionStatus) {
     }
 }
 @Composable
-fun PillBubbleSlider(
+fun SpatialFullTileSlider(
     level: Int,
     accentColor: Color,
-    icon: ImageVector,
     onLevelChanged: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.(Int) -> Unit
 ) {
     var currentProgress by remember(level) { mutableFloatStateOf((level.coerceIn(0, 100)) / 100f) }
     val animatedProgress by animateFloatAsState(
         targetValue = currentProgress,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-        label = "pillSlider"
+        label = "spatialFill"
     )
-    val livePct = (currentProgress * 100f).roundToInt()
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(36.dp)
-                .clip(CircleShape)
-                .background(accentColor.copy(alpha = 0.16f))
-                .border(1.dp, accentColor.copy(alpha = 0.28f), CircleShape)
-                .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        val newPct = ((offset.x / size.width).coerceIn(0f, 1f) * 100f).roundToInt()
-                        currentProgress = newPct / 100f
-                        onLevelChanged(newPct)
-                    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val newPct = ((offset.x / size.width).coerceIn(0f, 1f) * 100f).roundToInt()
+                    currentProgress = newPct / 100f
+                    onLevelChanged(newPct)
                 }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, _ ->
-                            change.consume()
-                            val newPct = ((change.position.x / size.width).coerceIn(0f, 1f) * 100f).roundToInt()
-                            currentProgress = newPct / 100f
-                        },
-                        onDragEnd = {
-                            onLevelChanged((currentProgress * 100f).roundToInt())
-                        }
-                    )
-                },
-            contentAlignment = Alignment.CenterStart
-        ) {
-            if (animatedProgress > 0.01f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(animatedProgress.coerceIn(0.22f, 1f))
-                        .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(accentColor, accentColor.copy(alpha = 0.85f))
-                            )
-                        )
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val newPct = ((change.position.x / size.width).coerceIn(0f, 1f) * 100f).roundToInt()
+                        currentProgress = newPct / 100f
+                    },
+                    onDragEnd = {
+                        onLevelChanged((currentProgress * 100f).roundToInt())
+                    }
                 )
             }
-
+    ) {
+        if (animatedProgress > 0.01f) {
             Box(
-                modifier = Modifier.padding(start = 10.dp),
-                contentAlignment = Alignment.Center
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(animatedProgress.coerceIn(0.06f, 1f))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = 0.42f),
+                                accentColor.copy(alpha = 0.20f)
+                            )
+                        )
+                    )
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (livePct > 10) Color.White else accentColor,
-                    modifier = Modifier.size(18.dp)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(2.dp)
+                        .background(accentColor.copy(alpha = 0.75f))
                 )
             }
         }
 
-        Text(
-            text = "$livePct%",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (livePct > 0) Color.White else Color.White.copy(alpha = 0.45f),
-            modifier = Modifier.width(36.dp)
-        )
+        Box(modifier = Modifier.fillMaxSize().padding(13.dp)) {
+            content((currentProgress * 100f).roundToInt())
+        }
     }
 }
 
@@ -206,8 +192,8 @@ fun SmallEditAction(icon: ImageVector, tint: Color = Color.White, onClick: () ->
         modifier = Modifier
             .size(28.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (isPressed) 0.28f else 0.12f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .background(Color.White.copy(alpha = if (isPressed) 0.28f else 0.14f))
+            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
             .clickable(interactionSource = interactionSource, indication = null) { onClick() },
         contentAlignment = Alignment.Center
     ) {
