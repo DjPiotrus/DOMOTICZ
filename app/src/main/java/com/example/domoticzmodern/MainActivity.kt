@@ -10,11 +10,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,12 +29,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    background = ObsidianBg,
-                    surface = Color(0xFF1E293B),
-                    primary = NeonCyan
+                    background = DeepObsidian,
+                    surface = GraphiteCardBg,
+                    primary = ElectricCyan
                 )
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = ObsidianBg) {
+                Surface(modifier = Modifier.fillMaxSize(), color = DeepObsidian) {
                     DomoticzWallpanelApp()
                 }
             }
@@ -53,32 +56,43 @@ fun DomoticzWallpanelApp() {
     val savedCustomizations by prefs.tileCustomizations.collectAsState(initial = emptyMap())
     val savedPages by prefs.pageNames.collectAsState(initial = listOf("Ekran 1", "Ekran 2", "Ekran 3"))
 
+    val apiClient = remember(savedUrl, savedUser, savedPass) {
+        runCatching { DomoticzClient.create(savedUrl, savedUser, savedPass) }.getOrNull()
+    }
+
     var activeSensitivity by remember(savedSensitivity) { mutableIntStateOf(savedSensitivity) }
     var isLoggedIn by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf<List<DomoticzDevice>>(emptyList()) }
     var historyMap by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-
-    suspend fun fetchAllData(url: String, user: String, pass: String, loadHistory: Boolean = false): Boolean {
+    suspend fun fetchAllData(client: DomoticzApi?, loadHistory: Boolean = false): Boolean {
+        if (client == null) {
+            errorMsg = "Nieprawidłowy adres serwera"
+            return false
+        }
         return try {
-            val api = DomoticzClient.create(url, user, pass)
-            val devResponse = api.getDevices()
+            val devResponse = withContext(Dispatchers.IO) { client.getDevices() }
 
             if (devResponse.status == "OK" && devResponse.result != null) {
                 val cleanDevices = devResponse.result.filterNot { it.isBlinds() }
                 devices = cleanDevices
 
                 if (loadHistory || historyMap.isEmpty()) {
-                    scope.launch {
-                        val updatedHistory = historyMap.toMutableMap()
-                        cleanDevices.filter { it.hasHistoryGraph() }.take(20).forEach { dev ->
-                            val pts = DomoticzClient.fetchHistoryPoints(api, dev)
-                            if (pts.size >= 2) {
-                                updatedHistory[dev.idx] = pts
+                    scope.launch(Dispatchers.IO) {
+                        val targets = cleanDevices.filter { it.hasHistoryGraph() }.take(20)
+                        val results = targets.map { dev ->
+                            async {
+                                val pts = DomoticzClient.fetchHistoryPoints(client, dev)
+                                if (pts.size >= 2) dev.idx to pts else null
+                            }
+                        }.awaitAll().filterNotNull()
+
+                        if (results.isNotEmpty()) {
+                            withContext(Dispatchers.Main) {
+                                historyMap = historyMap + results.toMap()
                             }
                         }
-                        historyMap = updatedHistory
                     }
                 }
                 true
@@ -91,6 +105,7 @@ fun DomoticzWallpanelApp() {
             false
         }
     }
+
     LaunchedEffect(Unit) {
         runCatching {
             if (prefs.autoLogin.first()) {
@@ -99,7 +114,8 @@ fun DomoticzWallpanelApp() {
                 val p = prefs.password.first()
                 activeSensitivity = prefs.cameraSensitivity.first()
                 isLoading = true
-                if (fetchAllData(u, usr, p, loadHistory = true)) {
+                val initClient = DomoticzClient.create(u, usr, p)
+                if (fetchAllData(initClient, loadHistory = true)) {
                     isLoggedIn = true
                 }
                 isLoading = false
@@ -110,12 +126,12 @@ fun DomoticzWallpanelApp() {
         }
     }
 
-    LaunchedEffect(isLoggedIn) {
+    LaunchedEffect(isLoggedIn, apiClient) {
         var counter = 0
-        while (isLoggedIn) {
+        while (isLoggedIn && apiClient != null) {
             delay(5000)
             counter++
-            fetchAllData(savedUrl, savedUser, savedPass, loadHistory = (counter % 12 == 0))
+            fetchAllData(apiClient, loadHistory = (counter % 12 == 0))
         }
     }
 
@@ -133,7 +149,8 @@ fun DomoticzWallpanelApp() {
                     isLoading = true
                     errorMsg = null
                     prefs.saveCredentials(url, user, pass, sens)
-                    if (fetchAllData(url, user, pass, loadHistory = true)) {
+                    val loginClient = runCatching { DomoticzClient.create(url, user, pass) }.getOrNull()
+                    if (fetchAllData(loginClient, loadHistory = true)) {
                         isLoggedIn = true
                     }
                     isLoading = false
@@ -152,38 +169,49 @@ fun DomoticzWallpanelApp() {
                 scope.launch { prefs.saveLayout(order, customs, pages) }
             },
             onLogout = { scope.launch { prefs.setAutoLogin(false); isLoggedIn = false } },
-            onRefresh = { scope.launch { fetchAllData(savedUrl, savedUser, savedPass, loadHistory = true) } },
+            onRefresh = { scope.launch { fetchAllData(apiClient, loadHistory = true) } },
             onToggleSwitch = { device ->
-                scope.launch {
+                val currentlyOn = device.Status?.equals("On", true) == true ||
+                        device.Status?.startsWith("Set Level", true) == true
+                val nextStatus = if (currentlyOn) "Off" else "On"
+                devices = devices.map { if (it.idx == device.idx) it.copy(Status = nextStatus, Data = nextStatus) else it }
+
+                scope.launch(Dispatchers.IO) {
                     runCatching {
-                        val api = DomoticzClient.create(savedUrl, savedUser, savedPass)
+                        val client = apiClient ?: return@runCatching
                         if (device.Type.contains("Scene", true) || device.Type.contains("Group", true)) {
-                            api.switchScene(idx = device.idx, switchCmd = "Toggle")
+                            client.switchScene(idx = device.idx, switchCmd = "Toggle")
                         } else {
-                            api.switchLight(idx = device.idx, switchCmd = "Toggle")
+                            client.switchLight(idx = device.idx, switchCmd = "Toggle")
                         }
-                        delay(300)
-                        fetchAllData(savedUrl, savedUser, savedPass)
+                        delay(250)
+                        fetchAllData(client)
                     }
                 }
             },
             onSetLevel = { device, level ->
-                scope.launch {
+                val nextStatus = if (level > 0) "Set Level: $level %" else "Off"
+                devices = devices.map { if (it.idx == device.idx) it.copy(Status = nextStatus, Level = level) else it }
+
+                scope.launch(Dispatchers.IO) {
                     runCatching {
-                        DomoticzClient.create(savedUrl, savedUser, savedPass)
-                            .switchLight(idx = device.idx, switchCmd = "Set Level", level = level)
-                        delay(300)
-                        fetchAllData(savedUrl, savedUser, savedPass)
+                        val client = apiClient ?: return@runCatching
+                        client.switchLight(idx = device.idx, switchCmd = "Set Level", level = level)
+                        delay(250)
+                        fetchAllData(client)
                     }
                 }
             },
             onSetSetpoint = { device, temp ->
-                scope.launch {
+                val formatted = DomoticzClient.formatSetpoint(temp)
+                devices = devices.map { if (it.idx == device.idx) it.copy(SetPoint = formatted, Data = formatted) else it }
+
+                scope.launch(Dispatchers.IO) {
                     runCatching {
-                        val api = DomoticzClient.create(savedUrl, savedUser, savedPass)
-                        api.setSetpoint(idx = device.idx, setpoint = DomoticzClient.formatSetpoint(temp))
-                        delay(350)
-                        fetchAllData(savedUrl, savedUser, savedPass, loadHistory = true)
+                        val client = apiClient ?: return@runCatching
+                        client.setSetpoint(idx = device.idx, setpoint = formatted)
+                        delay(300)
+                        fetchAllData(client, loadHistory = true)
                     }
                 }
             }
