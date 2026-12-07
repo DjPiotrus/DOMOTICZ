@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import android.util.Size
 import android.view.WindowManager
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -46,7 +47,7 @@ fun wakeUpScreen(context: Context) {
         @Suppress("DEPRECATION")
         val wakeLock = powerManager.newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-            "DomoticzWallpanel::MotionWakeLock"
+            "SmartDom::MotionWakeLock"
         )
         wakeLock.acquire(5000L)
     }
@@ -108,40 +109,59 @@ fun CameraMotionDetector(
         DisposableEffect(lifecycleOwner, pixelThreshold) {
             val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
             val executor = Executors.newSingleThreadExecutor()
-            var previousFrame: ByteArray? = null
+            var previousSamples: IntArray? = null
+            var currentSamples: IntArray? = null
+            var lastAnalyzedTimestamp = 0L
 
             cameraProviderFuture.addListener({
                 val cameraProvider = cameraProviderFuture.get()
+                @Suppress("DEPRECATION")
                 val imageAnalysis = ImageAnalysis.Builder()
+                    .setTargetResolution(Size(320, 240))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
 
                 imageAnalysis.setAnalyzer(executor) { imageProxy ->
                     try {
+                        val now = System.currentTimeMillis()
+                        if (now - lastAnalyzedTimestamp < 220L) return@setAnalyzer
+                        lastAnalyzedTimestamp = now
+
                         val buffer = imageProxy.planes[0].buffer
-                        val currentFrame = ByteArray(buffer.remaining())
-                        buffer.get(currentFrame)
+                        val capacity = buffer.remaining()
+                        val step = 16
+                        val sampleCount = capacity / step
 
-                        previousFrame?.let { prev ->
-                            if (prev.size == currentFrame.size) {
-                                var diffSum = 0L
-                                var sampledPixels = 0
-                                for (i in currentFrame.indices step 32) {
-                                    val diff = abs((currentFrame[i].toInt() and 0xFF) - (prev[i].toInt() and 0xFF))
-                                    if (diff > pixelThreshold) diffSum++
-                                    sampledPixels++
-                                }
+                        if (sampleCount > 0) {
+                            val curr = currentSamples?.takeIf { it.size == sampleCount } ?: IntArray(sampleCount)
+                            var idx = 0
+                            var pos = 0
+                            while (pos < capacity && idx < sampleCount) {
+                                curr[idx++] = buffer.get(pos).toInt() and 0xFF
+                                pos += step
+                            }
 
-                                if (sampledPixels > 0 && (diffSum.toFloat() / sampledPixels) > 0.05f) {
-                                    lastMotionTime.set(System.currentTimeMillis())
-                                    onStatusChange(MotionStatus.MOTION_DETECTED)
-                                    if (isAwake.compareAndSet(false, true)) {
-                                        wakeUpScreen(context)
+                            previousSamples?.let { prev ->
+                                if (prev.size == sampleCount) {
+                                    var diffSum = 0
+                                    for (i in 0 until sampleCount) {
+                                        if (abs(curr[i] - prev[i]) > pixelThreshold) {
+                                            diffSum++
+                                        }
+                                    }
+
+                                    if ((diffSum.toFloat() / sampleCount) > 0.05f) {
+                                        lastMotionTime.set(now)
+                                        onStatusChange(MotionStatus.MOTION_DETECTED)
+                                        if (isAwake.compareAndSet(false, true)) {
+                                            wakeUpScreen(context)
+                                        }
                                     }
                                 }
                             }
+                            currentSamples = previousSamples
+                            previousSamples = curr
                         }
-                        previousFrame = currentFrame
                     } finally {
                         imageProxy.close()
                     }
