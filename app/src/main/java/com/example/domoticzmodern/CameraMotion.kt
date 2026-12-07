@@ -3,6 +3,7 @@ package com.example.domoticzmodern
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.os.Build
 import android.os.PowerManager
 import android.view.WindowManager
 import androidx.camera.core.CameraSelector
@@ -17,6 +18,8 @@ import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import kotlinx.coroutines.delay
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 enum class MotionStatus {
@@ -28,10 +31,14 @@ enum class MotionStatus {
 fun wakeUpScreen(context: Context) {
     val activity = context as? Activity ?: return
     activity.runOnUiThread {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            activity.setTurnScreenOn(true)
+            activity.setShowWhenLocked(true)
+        }
+        activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val layoutParams = activity.window.attributes
         layoutParams.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         activity.window.attributes = layoutParams
-        activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -48,7 +55,7 @@ fun wakeUpScreen(context: Context) {
 fun dimScreen(context: Context) {
     val activity = context as? Activity ?: return
     activity.runOnUiThread {
-        activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val layoutParams = activity.window.attributes
         layoutParams.screenBrightness = 0.01f
         activity.window.attributes = layoutParams
@@ -70,28 +77,28 @@ fun CameraMotionDetector(
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraPermissionState = rememberPermissionState(Manifest.permission.CAMERA)
 
-    var lastMotionTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var isAwake by remember { mutableStateOf(true) }
+    val lastMotionTime = remember { AtomicLong(System.currentTimeMillis()) }
+    val isAwake = remember { AtomicBoolean(true) }
 
     LaunchedEffect(cameraPermissionState.status.isGranted) {
         if (!cameraPermissionState.status.isGranted) {
             onStatusChange(MotionStatus.DISABLED)
             cameraPermissionState.launchPermissionRequest()
         } else {
+            wakeUpScreen(context)
             onStatusChange(MotionStatus.STANDBY)
         }
     }
 
-    LaunchedEffect(lastMotionTime, cameraPermissionState.status.isGranted) {
+    LaunchedEffect(cameraPermissionState.status.isGranted, inactivityTimeoutMs) {
         if (!cameraPermissionState.status.isGranted) return@LaunchedEffect
         while (true) {
-            delay(1000)
-            val elapsed = System.currentTimeMillis() - lastMotionTime
+            delay(1000L)
+            val elapsed = System.currentTimeMillis() - lastMotionTime.get()
             if (elapsed > 2000L) {
                 onStatusChange(MotionStatus.STANDBY)
             }
-            if (elapsed > inactivityTimeoutMs && isAwake) {
-                isAwake = false
+            if (elapsed > inactivityTimeoutMs && isAwake.compareAndSet(true, false)) {
                 dimScreen(context)
             }
         }
@@ -110,32 +117,34 @@ fun CameraMotionDetector(
                     .build()
 
                 imageAnalysis.setAnalyzer(executor) { imageProxy ->
-                    val buffer = imageProxy.planes[0].buffer
-                    val currentFrame = ByteArray(buffer.remaining())
-                    buffer.get(currentFrame)
+                    try {
+                        val buffer = imageProxy.planes[0].buffer
+                        val currentFrame = ByteArray(buffer.remaining())
+                        buffer.get(currentFrame)
 
-                    previousFrame?.let { prev ->
-                        if (prev.size == currentFrame.size) {
-                            var diffSum = 0L
-                            var sampledPixels = 0
-                            for (i in currentFrame.indices step 32) {
-                                val diff = abs((currentFrame[i].toInt() and 0xFF) - (prev[i].toInt() and 0xFF))
-                                if (diff > pixelThreshold) diffSum++
-                                sampledPixels++
-                            }
+                        previousFrame?.let { prev ->
+                            if (prev.size == currentFrame.size) {
+                                var diffSum = 0L
+                                var sampledPixels = 0
+                                for (i in currentFrame.indices step 32) {
+                                    val diff = abs((currentFrame[i].toInt() and 0xFF) - (prev[i].toInt() and 0xFF))
+                                    if (diff > pixelThreshold) diffSum++
+                                    sampledPixels++
+                                }
 
-                            if (sampledPixels > 0 && (diffSum.toFloat() / sampledPixels) > 0.05f) {
-                                lastMotionTime = System.currentTimeMillis()
-                                onStatusChange(MotionStatus.MOTION_DETECTED)
-                                if (!isAwake) {
-                                    isAwake = true
-                                    wakeUpScreen(context)
+                                if (sampledPixels > 0 && (diffSum.toFloat() / sampledPixels) > 0.05f) {
+                                    lastMotionTime.set(System.currentTimeMillis())
+                                    onStatusChange(MotionStatus.MOTION_DETECTED)
+                                    if (isAwake.compareAndSet(false, true)) {
+                                        wakeUpScreen(context)
+                                    }
                                 }
                             }
                         }
+                        previousFrame = currentFrame
+                    } finally {
+                        imageProxy.close()
                     }
-                    previousFrame = currentFrame
-                    imageProxy.close()
                 }
 
                 try {
