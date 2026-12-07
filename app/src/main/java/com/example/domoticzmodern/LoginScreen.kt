@@ -25,8 +25,7 @@ fun WallpanelLoginScreen(
     initialSensitivity: Int,
     isLoading: Boolean,
     error: String?,
-    onLogin: (String, String, String, Int) -> Unit,
-    onDemoMode: (Int) -> Unit
+    onLogin: (String, String, String, Int) -> Unit
 ) {
     var url by remember(initialUrl) { mutableStateOf(initialUrl) }
     var user by remember(initialUser) { mutableStateOf(initialUser) }
@@ -107,26 +106,17 @@ fun WallpanelLoginScreen(
                     Text(error, color = Color(0xFFF87171), fontSize = 12.sp)
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(
-                        onClick = { onDemoMode(sensitivity.toInt()) },
-                        modifier = Modifier.weight(1f).height(50.dp),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text("Podgląd Demo")
-                    }
-                    Button(
-                        onClick = { onLogin(url, user, pass, sensitivity.toInt()) },
-                        enabled = !isLoading,
-                        modifier = Modifier.weight(1.4f).height(50.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color.Black)
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.Black)
-                        } else {
-                            Text("Połącz z Domoticz", fontWeight = FontWeight.Bold)
-                        }
+                Button(
+                    onClick = { onLogin(url, user, pass, sensitivity.toInt()) },
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color.Black)
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.Black)
+                    } else {
+                        Text("Połącz z Domoticz", fontWeight = FontWeight.Bold)
                     }
                 }
             }
