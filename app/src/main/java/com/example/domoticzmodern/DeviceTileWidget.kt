@@ -36,6 +36,7 @@ fun SmartDeviceTile(
     device: DomoticzDevice,
     historyPoints: List<Float>,
     customization: TileCustomization,
+    totalPages: Int,
     isEditMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -43,6 +44,7 @@ fun SmartDeviceTile(
     onQuickSetSetpoint: (Float) -> Unit = {},
     onMoveLeft: () -> Unit,
     onMoveRight: () -> Unit,
+    onMoveToPage: (Int) -> Unit,
     onToggleSize: () -> Unit,
     onCycleColor: () -> Unit,
     onToggleHidden: () -> Unit
@@ -86,7 +88,7 @@ fun SmartDeviceTile(
     val hasHistory = historyPoints.size >= 2 && !isEditMode && !isThermostat && !isDimmer
 
     val tileHeight = when {
-        isEditMode -> 170.dp
+        isEditMode -> 195.dp
         isThermostat -> 215.dp
         isDimmer || hasHistory -> 158.dp
         else -> 118.dp
@@ -148,8 +150,34 @@ fun SmartDeviceTile(
                         )
                     }
                 }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SmallEditAction(
+                        icon = Icons.Rounded.Remove,
+                        onClick = { if (customization.pageIndex > 0) onMoveToPage(customization.pageIndex - 1) }
+                    )
+                    Text(
+                        text = "Ekran ${customization.pageIndex + 1} / $totalPages",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                    SmallEditAction(
+                        icon = Icons.Rounded.Add,
+                        onClick = { if (customization.pageIndex < totalPages - 1) onMoveToPage(customization.pageIndex + 1) }
+                    )
+                }
+
                 Column {
-                    Text(selectedTheme.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                    Text(selectedTheme.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
                     Text(device.Name, fontSize = 14.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
