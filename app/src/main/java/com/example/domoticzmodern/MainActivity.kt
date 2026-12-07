@@ -66,7 +66,7 @@ fun DomoticzWallpanelApp() {
     var historyMap by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    suspend fun fetchAllData(client: DomoticzApi?, loadHistory: Boolean = false): Boolean {
+    suspend fun fetchAllData(client: DomoticzService?, loadHistory: Boolean = false): Boolean {
         if (client == null) {
             errorMsg = "Nieprawidłowy adres serwera"
             return false
@@ -81,10 +81,10 @@ fun DomoticzWallpanelApp() {
                 if (loadHistory || historyMap.isEmpty()) {
                     scope.launch(Dispatchers.IO) {
                         val targets = cleanDevices.filter { it.hasHistoryGraph() }.take(20)
-                        val results = targets.map { dev ->
-                            async {
+                        val results: List<Pair<String, List<Float>>> = targets.map { dev ->
+                            async<Pair<String, List<Float>>?> {
                                 val pts = DomoticzClient.fetchHistoryPoints(client, dev)
-                                if (pts.size >= 2) dev.idx to pts else null
+                                if (pts.size >= 2) Pair(dev.idx, pts) else null
                             }
                         }.awaitAll().filterNotNull()
 
