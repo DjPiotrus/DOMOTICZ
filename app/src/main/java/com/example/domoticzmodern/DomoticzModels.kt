@@ -26,37 +26,25 @@ val NeonViolet = Color(0xFFA855F7)
 val NeonCrimson = Color(0xFFEF4444)
 
 class SafeFloatAdapter : JsonDeserializer<Float?> {
-    override fun deserialize(
-        json: JsonElement?,
-        typeOfT: Type?,
-        context: JsonDeserializationContext?
-    ): Float? {
+    override fun deserialize(json: JsonElement?, typeOfT: Type?, context: JsonDeserializationContext?): Float? {
         if (json == null || json.isJsonNull) return null
         return runCatching {
             if (json.isJsonPrimitive) {
                 val str = json.asString.trim().replace(",", ".")
                 if (str.isEmpty()) null else str.toFloatOrNull()
-            } else {
-                null
-            }
+            } else null
         }.getOrNull()
     }
 }
 
 class SafeIntAdapter : JsonDeserializer<Int?> {
-    override fun deserialize(
-        json: JsonElement?,
-        typeOfT: Type?,
-        context: JsonDeserializationContext?
-    ): Int? {
+    override fun deserialize(json: JsonElement?, typeOfT: Type?, context: JsonDeserializationContext?): Int? {
         if (json == null || json.isJsonNull) return null
         return runCatching {
             if (json.isJsonPrimitive) {
                 val str = json.asString.trim().replace(",", ".")
                 if (str.isEmpty()) null else str.toFloatOrNull()?.toInt()
-            } else {
-                null
-            }
+            } else null
         }.getOrNull()
     }
 }
@@ -74,7 +62,8 @@ enum class TileColorTheme(val label: String, val color: Color?) {
 data class TileCustomization(
     val spanWide: Boolean = false,
     val colorName: String = TileColorTheme.AUTO.name,
-    val hidden: Boolean = false
+    val hidden: Boolean = false,
+    val pageIndex: Int = 0
 )
 
 data class DomoticzResponse(
@@ -175,6 +164,7 @@ class PreferencesManager(private val context: Context) {
         val AUTO_LOGIN = booleanPreferencesKey("auto_login")
         val DEVICE_ORDER = stringPreferencesKey("device_order_json")
         val TILE_CUSTOMIZATIONS = stringPreferencesKey("tile_customizations_json")
+        val PAGE_NAMES = stringPreferencesKey("page_names_json")
     }
 
     val serverUrl: Flow<String> = context.dataStore.data.map { it[SERVER_URL] ?: "http://192.168.1.100:8080" }
@@ -199,6 +189,14 @@ class PreferencesManager(private val context: Context) {
         }.getOrDefault(emptyMap())
     }
 
+    val pageNames: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        val json = prefs[PAGE_NAMES] ?: return@map listOf("Ekran 1", "Ekran 2", "Ekran 3")
+        runCatching {
+            val type = object : TypeToken<List<String>>() {}.type
+            gson.fromJson<List<String>>(json, type)?.takeIf { it.isNotEmpty() } ?: listOf("Ekran 1", "Ekran 2", "Ekran 3")
+        }.getOrDefault(listOf("Ekran 1", "Ekran 2", "Ekran 3"))
+    }
+
     suspend fun saveCredentials(url: String, user: String, pass: String, sensitivity: Int) {
         context.dataStore.edit {
             it[SERVER_URL] = url
@@ -213,10 +211,15 @@ class PreferencesManager(private val context: Context) {
         context.dataStore.edit { it[AUTO_LOGIN] = enabled }
     }
 
-    suspend fun saveLayout(order: List<String>, customizations: Map<String, TileCustomization>) {
+    suspend fun saveLayout(
+        order: List<String>,
+        customizations: Map<String, TileCustomization>,
+        pages: List<String>
+    ) {
         context.dataStore.edit {
             it[DEVICE_ORDER] = gson.toJson(order)
             it[TILE_CUSTOMIZATIONS] = gson.toJson(customizations)
+            it[PAGE_NAMES] = gson.toJson(pages)
         }
     }
 }
