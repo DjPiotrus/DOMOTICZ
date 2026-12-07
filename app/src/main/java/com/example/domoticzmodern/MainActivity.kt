@@ -91,7 +91,6 @@ fun DomoticzWallpanelApp() {
             false
         }
     }
-
     LaunchedEffect(Unit) {
         runCatching {
             if (prefs.autoLogin.first()) {
@@ -139,25 +138,8 @@ fun DomoticzWallpanelApp() {
                     }
                     isLoading = false
                 }
-            },
-            onDemoMode = { sens ->
-                activeSensitivity = sens
-                devices = listOf(
-                    DomoticzDevice("1", "Lampa Salon", "Light/Switch", "Switch", "On/Off", "On", "On", null, null, 100, null, "1", listOf(1), 1),
-                    DomoticzDevice("2", "Temperatura Salon", "Temp + Humidity", "THGN122", null, null, "22.4 °C, 48 %", 22.4f, 48.0f, null, null, "1", listOf(1), 1),
-                    DomoticzDevice("4", "Termostat Salon", "Thermostat", "SetPoint", null, null, "21.5", 21.2f, null, null, "21.5", "1", listOf(1), 1),
-                    DomoticzDevice("5", "Światło Kuchnia", "Light/Switch", "Switch", "Dimmer", "Set Level: 75 %", "Set Level: 75 %", null, null, 75, null, "2", listOf(2), 1),
-                    DomoticzDevice("6", "Licznik Energii", "Usage", "Electric", null, null, "1240 Watt", null, null, null, null, "2", listOf(2), 1)
-                )
-                historyMap = mapOf(
-                    "2" to listOf(21.1f, 21.4f, 21.8f, 22.0f, 22.3f, 22.1f, 22.4f),
-                    "4" to listOf(20.5f, 20.5f, 21.0f, 21.5f, 21.5f, 21.5f, 21.5f),
-                    "6" to listOf(820f, 950f, 1450f, 1100f, 980f, 1320f, 1240f)
-                )
-                isLoggedIn = true
             }
         )
-
     } else {
         DynamicWallpanelScreen(
             devices = devices,
