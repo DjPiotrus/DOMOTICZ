@@ -1,7 +1,6 @@
 package com.example.domoticzmodern
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,41 +12,42 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     glowBrush: Brush? = null,
-    borderColor: Color = Color.White.copy(alpha = 0.14f),
+    borderBrush: Brush = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))
+    ),
     isPressedEffect: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
     val scale by animateFloatAsState(
-        targetValue = if (isPressedEffect) 0.98f else 1f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = 450f),
-        label = "frostedScale"
+        targetValue = if (isPressedEffect) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+        label = "spatialScale"
     )
 
-    val shape = RoundedCornerShape(24.dp)
-    val frostedBg = Brush.verticalGradient(
+    val shape = RoundedCornerShape(30.dp)
+    val glassBg = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF23252C).copy(alpha = 0.78f),
-            Color(0xFF181A20).copy(alpha = 0.86f)
+            Color(0xFF1A1E29).copy(alpha = 0.78f),
+            Color(0xFF0E1118).copy(alpha = 0.88f)
         )
     )
 
@@ -58,35 +58,75 @@ fun GlassCard(
                 scaleY = scale
             }
             .shadow(
-                elevation = 10.dp,
+                elevation = 14.dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.65f),
-                spotColor = Color.Black.copy(alpha = 0.65f)
+                ambientColor = Color.Black.copy(alpha = 0.75f),
+                spotColor = Color.Black.copy(alpha = 0.75f)
             )
             .clip(shape)
-            .background(frostedBg)
+            .background(glassBg)
             .then(if (glowBrush != null) Modifier.background(glowBrush) else Modifier)
-            .border(1.dp, borderColor, shape)
-            .padding(18.dp),
+            .border(1.2.dp, borderBrush, shape)
+            .padding(contentPadding),
         content = content
     )
 }
 
 @Composable
-fun FrostedSliderBar(
+fun CameraPulseDot(status: MotionStatus) {
+    val dotColor = when (status) {
+        MotionStatus.MOTION_DETECTED -> Color(0xFF10B981)
+        MotionStatus.STANDBY -> Color(0xFFF59E0B)
+        MotionStatus.DISABLED -> Color.White.copy(alpha = 0.28f)
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "camPulse")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (status == MotionStatus.MOTION_DETECTED) 1.75f else 1.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (status == MotionStatus.MOTION_DETECTED) 650 else 1800),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseScale"
+    )
+
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(18.dp)) {
+        if (status != MotionStatus.DISABLED) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .scale(pulseScale)
+                    .clip(CircleShape)
+                    .background(dotColor.copy(alpha = 0.35f))
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+    }
+}
+@Composable
+fun BubbleTileBackgroundSlider(
     level: Int,
     accentColor: Color,
     onLevelChanged: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.(Int) -> Unit
 ) {
     var currentProgress by remember(level) { mutableFloatStateOf((level.coerceIn(0, 100)) / 100f) }
+    val animatedProgress by animateFloatAsState(
+        targetValue = currentProgress,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+        label = "bubbleFill"
+    )
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .height(38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(accentColor.copy(alpha = 0.22f))
+            .fillMaxSize()
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val newPct = ((offset.x / size.width).coerceIn(0f, 1f) * 100f).roundToInt()
@@ -107,91 +147,33 @@ fun FrostedSliderBar(
                 )
             }
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(currentProgress.coerceIn(0.04f, 1f))
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(accentColor.copy(alpha = 0.85f), accentColor)
-                    )
-                )
-        ) {
+        if (animatedProgress > 0.01f) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 6.dp)
-                    .width(4.dp)
-                    .height(18.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.85f))
-            )
+                    .fillMaxHeight()
+                    .fillMaxWidth(animatedProgress.coerceIn(0.06f, 1f))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = 0.38f),
+                                accentColor.copy(alpha = 0.18f)
+                            )
+                        )
+                    )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(2.dp)
+                        .background(accentColor.copy(alpha = 0.65f))
+                )
+            }
         }
-    }
-}
 
-@Composable
-fun TopSensorChip(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    value: String
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(Color(0xFF1F2128).copy(alpha = 0.82f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(iconTint.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(14.dp))
+        Box(modifier = Modifier.fillMaxSize().padding(18.dp)) {
+            content((currentProgress * 100f).roundToInt())
         }
-        Column {
-            Text(text = title, fontSize = 10.sp, color = Color.White.copy(alpha = 0.55f), lineHeight = 11.sp)
-            Text(text = value, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 14.sp)
-        }
-    }
-}
-
-@Composable
-fun MotionStatusBadge(status: MotionStatus) {
-    val badgeColor = when (status) {
-        MotionStatus.MOTION_DETECTED -> Color(0xFF34D399)
-        MotionStatus.STANDBY -> Color(0xFFFBBF24)
-        MotionStatus.DISABLED -> Color.White.copy(alpha = 0.4f)
-    }
-    val label = when (status) {
-        MotionStatus.MOTION_DETECTED -> "Wykryto ruch"
-        MotionStatus.STANDBY -> "Kamera aktywna"
-        MotionStatus.DISABLED -> "Kamera wył."
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(badgeColor.copy(alpha = 0.16f))
-            .border(1.dp, badgeColor.copy(alpha = 0.45f), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(badgeColor)
-        )
-        Text(text = label, fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -204,8 +186,8 @@ fun SmallEditAction(icon: ImageVector, tint: Color = Color.White, onClick: () ->
         modifier = Modifier
             .size(30.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (isPressed) 0.28f else 0.14f))
-            .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+            .background(Color.White.copy(alpha = if (isPressed) 0.28f else 0.12f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
             .clickable(interactionSource = interactionSource, indication = null) { onClick() },
         contentAlignment = Alignment.Center
     ) {
