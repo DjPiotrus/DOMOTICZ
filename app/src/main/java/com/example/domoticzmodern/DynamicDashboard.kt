@@ -24,8 +24,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,10 +50,11 @@ fun DynamicWallpanelScreen(
 ) {
     var motionStatus by remember { mutableStateOf(MotionStatus.STANDBY) }
     var editingDevice by remember { mutableStateOf<DomoticzDevice?>(null) }
+    var history24hDevice by remember { mutableStateOf<DomoticzDevice?>(null) }
     var renamingPageIndex by remember { mutableStateOf<Int?>(null) }
     var isEditMode by remember { mutableStateOf(false) }
 
-    var timeText by remember { mutableStateOf("10:42") }
+    var timeText by remember { mutableStateOf("11:26") }
     var dateText by remember { mutableStateOf("7 gru 2026") }
 
     LaunchedEffect(Unit) {
@@ -114,70 +113,48 @@ fun DynamicWallpanelScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF06080D))
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF0F2942).copy(alpha = 0.55f), Color.Transparent),
-                    center = Offset(300f, 120f),
-                    radius = 900f
-                )
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF2B193D).copy(alpha = 0.40f), Color.Transparent),
-                    center = Offset(1250f, 750f),
-                    radius = 950f
-                )
-            )
-            .padding(20.dp)
+            .background(DeepObsidian)
+            .padding(16.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Color(0xFF131722).copy(alpha = 0.82f))
-                    .border(
-                        1.dp,
-                        Brush.horizontalGradient(
-                            listOf(NeonCyan.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f), NeonViolet.copy(alpha = 0.35f))
-                        ),
-                        RoundedCornerShape(26.dp)
-                    )
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(GraphiteCardBg)
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CameraPulseDot(status = motionStatus)
+                    Text(
+                        text = "SmartDom",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(GraphiteCardBg)
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CameraPulseDot(status = motionStatus)
-                        Text(
-                            text = "SmartDom",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            letterSpacing = 0.5.sp
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(26.dp)
-                            .background(Color.White.copy(alpha = 0.15f))
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
@@ -190,136 +167,135 @@ fun DynamicWallpanelScreen(
                         Text(
                             text = dateText,
                             fontSize = 13.sp,
-                            color = Color.White.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(bottom = 4.dp)
+                            color = Color.White.copy(alpha = 0.6f)
                         )
                     }
-                }
 
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 24.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        localPages.forEachIndexed { index, pageTitle ->
-                            val isSelected = pagerState.currentPage == index
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isSelected) NeonCyan.copy(alpha = 0.22f)
-                                        else Color.White.copy(alpha = 0.05f)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (isSelected) NeonCyan.copy(alpha = 0.65f) else Color.Transparent,
-                                        CircleShape
-                                    )
-                                    .clickable {
-                                        if (isEditMode && isSelected) {
-                                            renamingPageIndex = index
-                                        } else {
-                                            scope.launch { pagerState.animateScrollToPage(index) }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 16.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            localPages.forEachIndexed { index, pageTitle ->
+                                val isSelected = pagerState.currentPage == index
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isSelected) Color(0xFF23293A)
+                                            else Color.Transparent
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isSelected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                                            CircleShape
+                                        )
+                                        .clickable {
+                                            if (isEditMode && isSelected) {
+                                                renamingPageIndex = index
+                                            } else {
+                                                scope.launch { pagerState.animateScrollToPage(index) }
+                                            }
                                         }
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = pageTitle,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
-                                )
-                                if (isEditMode && isSelected) {
-                                    Icon(
-                                        Icons.Rounded.Edit,
-                                        contentDescription = "Zmień nazwę",
-                                        tint = Color(0xFFFBBF24),
-                                        modifier = Modifier.size(13.dp)
+                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = pageTitle,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.55f)
                                     )
+                                    if (isEditMode && isSelected) {
+                                        Icon(
+                                            Icons.Rounded.Edit,
+                                            contentDescription = "Zmień nazwę",
+                                            tint = CoralAmber,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (isEditMode) {
-                        OutlinedButton(
-                            onClick = {
-                                val newPages = localPages + "Ekran ${localPages.size + 1}"
-                                localPages = newPages
-                                persist(pages = newPages)
-                                scope.launch { pagerState.animateScrollToPage(newPages.lastIndex) }
-                            },
-                            shape = CircleShape
-                        ) {
-                            Text("+ Ekran", fontSize = 12.sp, color = NeonCyan)
-                        }
-
-                        if (localPages.size > 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (isEditMode) {
                             OutlinedButton(
                                 onClick = {
-                                    val removedIdx = pagerState.currentPage
-                                    val newPages = localPages.toMutableList().apply { removeAt(removedIdx) }
-                                    val updatedCustoms = localCustomizations.mapValues { (_, c) ->
-                                        when {
-                                            c.pageIndex == removedIdx -> c.copy(pageIndex = 0)
-                                            c.pageIndex > removedIdx -> c.copy(pageIndex = c.pageIndex - 1)
-                                            else -> c
-                                        }
-                                    }
+                                    val newPages = localPages + "Ekran ${localPages.size + 1}"
                                     localPages = newPages
-                                    localCustomizations = updatedCustoms
-                                    persist(customs = updatedCustoms, pages = newPages)
+                                    persist(pages = newPages)
+                                    scope.launch { pagerState.animateScrollToPage(newPages.lastIndex) }
                                 },
                                 shape = CircleShape
                             ) {
-                                Text("- Usuń", fontSize = 12.sp, color = Color(0xFFF87171))
+                                Text("+ Ekran", fontSize = 12.sp, color = ElectricCyan)
+                            }
+
+                            if (localPages.size > 1) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val removedIdx = pagerState.currentPage
+                                        val newPages = localPages.toMutableList().apply { removeAt(removedIdx) }
+                                        val updatedCustoms = localCustomizations.mapValues { (_, c) ->
+                                            when {
+                                                c.pageIndex == removedIdx -> c.copy(pageIndex = 0)
+                                                c.pageIndex > removedIdx -> c.copy(pageIndex = c.pageIndex - 1)
+                                                else -> c
+                                            }
+                                        }
+                                        localPages = newPages
+                                        localCustomizations = updatedCustoms
+                                        persist(customs = updatedCustoms, pages = newPages)
+                                    },
+                                    shape = CircleShape
+                                ) {
+                                    Text("- Usuń", fontSize = 12.sp, color = CoralAmber)
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    val defaultPages = listOf("Ekran 1", "Ekran 2", "Ekran 3")
+                                    localOrder = emptyList()
+                                    localCustomizations = emptyMap()
+                                    localPages = defaultPages
+                                    persist(order = emptyList(), customs = emptyMap(), pages = defaultPages)
+                                },
+                                shape = CircleShape
+                            ) {
+                                Text("Reset", fontSize = 12.sp, color = Color.White)
                             }
                         }
 
-                        OutlinedButton(
-                            onClick = {
-                                val defaultPages = listOf("Ekran 1", "Ekran 2", "Ekran 3")
-                                localOrder = emptyList()
-                                localCustomizations = emptyMap()
-                                localPages = defaultPages
-                                persist(order = emptyList(), customs = emptyMap(), pages = defaultPages)
-                            },
-                            shape = CircleShape
-                        ) {
-                            Text("Reset", fontSize = 12.sp, color = Color.White)
+                        IconButton(onClick = { isEditMode = !isEditMode }) {
+                            Icon(
+                                imageVector = if (isEditMode) Icons.Rounded.Check else Icons.Rounded.Edit,
+                                contentDescription = "Konfiguruj",
+                                tint = if (isEditMode) CoralAmber else Color.White.copy(alpha = 0.8f)
+                            )
                         }
-                    }
 
-                    IconButton(onClick = { isEditMode = !isEditMode }) {
-                        Icon(
-                            imageVector = if (isEditMode) Icons.Rounded.Check else Icons.Rounded.Edit,
-                            contentDescription = "Konfiguruj",
-                            tint = if (isEditMode) Color(0xFFFBBF24) else Color.White.copy(alpha = 0.8f)
-                        )
-                    }
+                        IconButton(onClick = onRefresh) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Odśwież",
+                                tint = Color.White.copy(alpha = 0.8f)
+                            )
+                        }
 
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Odśwież",
-                            tint = Color.White.copy(alpha = 0.8f)
-                        )
-                    }
-
-                    IconButton(onClick = onLogout) {
-                        Icon(
-                            imageVector = Icons.Rounded.Logout,
-                            contentDescription = "Wyloguj",
-                            tint = Color.White.copy(alpha = 0.55f)
-                        )
+                        IconButton(onClick = onLogout) {
+                            Icon(
+                                imageVector = Icons.Rounded.Logout,
+                                contentDescription = "Wyloguj",
+                                tint = Color.White.copy(alpha = 0.55f)
+                            )
+                        }
                     }
                 }
             }
@@ -345,9 +321,9 @@ fun DynamicWallpanelScreen(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 240.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        columns = GridCells.Adaptive(minSize = 175.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(
@@ -373,6 +349,11 @@ fun DynamicWallpanelScreen(
                                     }
                                 },
                                 onLongClick = { if (!isEditMode) editingDevice = device },
+                                onSwipeVertical = {
+                                    if (device.hasHistoryGraph() || (historyMap[device.idx]?.size ?: 0) >= 2) {
+                                        history24hDevice = device
+                                    }
+                                },
                                 onQuickSetLevel = { lvl -> onSetLevel(device, lvl) },
                                 onQuickSetSetpoint = { temp -> onSetSetpoint(device, temp) },
                                 onMoveLeft = { moveDevice(device.idx, -1) },
@@ -399,11 +380,12 @@ fun DynamicWallpanelScreen(
                 }
             }
         }
+
         renamingPageIndex?.let { idx ->
             var tempName by remember { mutableStateOf(localPages.getOrElse(idx) { "Ekran ${idx + 1}" }) }
             AlertDialog(
                 onDismissRequest = { renamingPageIndex = null },
-                containerColor = Color(0xFF0F172A),
+                containerColor = GraphiteCardBg,
                 shape = RoundedCornerShape(24.dp),
                 title = { Text("Nazwa ekranu", color = Color.White, fontWeight = FontWeight.Bold) },
                 text = {
@@ -424,7 +406,7 @@ fun DynamicWallpanelScreen(
                             }
                             renamingPageIndex = null
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color.Black)
+                        colors = ButtonDefaults.buttonColors(containerColor = CoralAmber, contentColor = Color.Black)
                     ) {
                         Text("Zapisz", fontWeight = FontWeight.Bold)
                     }
@@ -444,6 +426,22 @@ fun DynamicWallpanelScreen(
                 onToggle = { onToggleSwitch(dev); editingDevice = null },
                 onSetLevel = { lvl -> onSetLevel(dev, lvl); editingDevice = null },
                 onSetSetpoint = { temp -> onSetSetpoint(dev, temp); editingDevice = null }
+            )
+        }
+
+        history24hDevice?.let { dev ->
+            val rawPts = historyMap[dev.idx].orEmpty()
+            val labeledPts = remember(rawPts) {
+                rawPts.mapIndexed { i, v ->
+                    val hoursAgo = ((rawPts.size - 1 - i) * 24f / rawPts.size.coerceAtLeast(1)).toInt()
+                    (if (hoursAgo == 0) "Teraz" else "-${hoursAgo}h") to v
+                }
+            }
+            History24hDialog(
+                device = dev,
+                points24h = labeledPts,
+                accentColor = if (dev.isThermostat() || dev.isSwitchOrLight()) CoralAmber else ElectricCyan,
+                onDismiss = { history24hDevice = null }
             )
         }
     }
