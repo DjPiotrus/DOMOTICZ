@@ -54,7 +54,7 @@ fun DynamicWallpanelScreen(
     var renamingPageIndex by remember { mutableStateOf<Int?>(null) }
     var isEditMode by remember { mutableStateOf(false) }
 
-    var timeText by remember { mutableStateOf("11:26") }
+    var timeText by remember { mutableStateOf("12:15") }
     var dateText by remember { mutableStateOf("7 gru 2026") }
 
     LaunchedEffect(Unit) {
@@ -345,6 +345,7 @@ fun DynamicWallpanelScreen(
                                         when {
                                             device.isThermostat() -> editingDevice = device
                                             device.isSwitchOrLight() -> onToggleSwitch(device)
+                                            device.hasHistoryGraph() || (historyMap[device.idx]?.size ?: 0) >= 2 -> history24hDevice = device
                                         }
                                     }
                                 },
